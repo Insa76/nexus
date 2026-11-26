@@ -1,0 +1,677 @@
+
+========== WORKING MEMORY ==========
+from __future__ import annotations
+
+from uuid import uuid4
+from typing import Iterable
+
+from memory.memory_entry import MemoryEntry
+
+
+class WorkingMemory:
+    """
+    Memoria temporal de la sesión actual de NEXUS.
+
+    Almacena los eventos recientes de la interacción
+    y permite recuperar el contexto inmediato.
+    """
+
+    def __init__(
+        self,
+        max_entries: int = 100,
+    ) -> None:
+
+        if max_entries <= 0:
+            raise ValueError(
+                "max_entries must be greater than zero."
+            )
+
+        self._max_entries = max_entries
+
+        self._entries: list[MemoryEntry] = []
+
+    def add(
+        self,
+        type: str,
+        data: dict,
+    ) -> MemoryEntry:
+        """
+        Agrega una nueva entrada a la memoria.
+        """
+
+        entry = MemoryEntry(
+            id=str(uuid4()),
+            type=type,
+            data=data,
+        )
+
+        self._entries.append(
+            entry
+        )
+
+        self._trim()
+
+        return entry
+
+    def add_entry(
+        self,
+        entry: MemoryEntry,
+    ) -> MemoryEntry:
+        """
+        Agrega una entrada existente.
+        """
+
+        self._entries.append(
+            entry
+        )
+
+        self._trim()
+
+        return entry
+
+    def recent(
+        self,
+        limit: int = 10,
+    ) -> list[MemoryEntry]:
+        """
+        Devuelve las entradas más recientes.
+        """
+
+        if limit <= 0:
+            return []
+
+        return self._entries[-limit:]
+
+    def last(self) -> MemoryEntry | None:
+        """
+        Devuelve la última entrada registrada.
+        """
+
+        if not self._entries:
+            return None
+
+        return self._entries[-1]
+
+    def find(
+        self,
+        type: str,
+    ) -> list[MemoryEntry]:
+        """
+        Devuelve todas las entradas de un tipo.
+        """
+
+        return [
+            entry
+            for entry in self._entries
+            if entry.type == type
+        ]
+
+    def count(self) -> int:
+        """
+        Devuelve la cantidad de entradas almacenadas.
+        """
+
+        return len(
+            self._entries
+        )
+
+    def all(self) -> list[MemoryEntry]:
+        """
+        Devuelve una copia de todas las entradas.
+        """
+
+        return list(
+            self._entries
+        )
+
+    def clear(self) -> None:
+        """
+        Limpia completamente la memoria.
+        """
+
+        self._entries.clear()
+
+    def _trim(self) -> None:
+        """
+        Mantiene la memoria dentro del límite configurado.
+        """
+
+        overflow = (
+            len(self._entries)
+            - self._max_entries
+        )
+
+        if overflow > 0:
+
+            del self._entries[
+                :overflow
+            ]
+
+========== SERVER PRESENCE SSE ==========
+    ) -> None:
+        payload = json.dumps(
+            self._json_safe(data),
+            ensure_ascii=False,
+        )
+
+        message = (
+            f"event: {event}\n"
+            f"data: {payload}\n\n"
+        ).encode("utf-8")
+
+        self.wfile.write(message)
+        self.wfile.flush()
+
+    def _handle_presence_events(self) -> None:
+        event_queue: queue.Queue[PresenceEvent] = queue.Queue()
+        closed = threading.Event()
+
+        def listener(event: PresenceEvent) -> None:
+            if not closed.is_set():
+                event_queue.put(event)
+
+        unsubscribe = engine.presence_events.subscribe(listener)
+
+        try:
+            self._send_sse_headers()
+
+            # Confirma que el canal está conectado.
+            self._write_sse(
+                "connected",
+                {
+                    "state": "connected",
+                    "message": "Presence Event Stream conectado.",
+                },
+            )
+
+            while not http_shutdown_event.is_set():
+                try:
+                    event = event_queue.get(timeout=1.0)
+
+                    self._write_sse(
+                        "presence",
+
+========== ENGINE PRESENCE EMISSIONS ==========
+----- ENGINE línea 603 -----
+        self._memory.add(
+            "user_request",
+            {
+                "text": text,
+            },
+        )
+        self._conversation_memory.add("user", text)
+
+        self._presence_events.emit_state(
+        "listening",
+        message="NEXUS recibió una solicitud.",
+        )
+
+        timings["memory"] = (
+            time.perf_counter()
+            - stage_started_at
+        )
+
+        #
+        # ---------------------------------------------------------
+        # 2. CONTEXTO COGNITIVO
+        # ---------------------------------------------------------
+----- ENGINE línea 637 -----
+            - stage_started_at
+        )
+
+        self._memory.add(
+            "cognitive_context",
+            memory_context,
+        )
+
+        self._presence_events.emit_state(
+            "understanding",
+            message="NEXUS recuperó el contexto relevante.",
+        )
+
+        # ---------------------------------------------------------
+        #
+
+        stage_started_at = time.perf_counter()
+
+        capabilities = self._runtime.tool_registry.describe()
+
+        if self._cognitive_capability_router is not None:
+            cognitive_operations = (
+----- ENGINE línea 680 -----
+        #
+        # ---------------------------------------------------------
+        # 4. INTENT
+        # ---------------------------------------------------------
+        #
+
+        stage_started_at = time.perf_counter()
+
+        self._presence_events.emit_state(
+            "thinking",
+            message="NEXUS está interpretando la solicitud.",
+        )
+
+        intent = (
+            await self._intent_provider.recognize(
+                text,
+                capabilities,
+                memory_context,
+            )
+        )
+
+        timings["intent"] = (
+----- ENGINE línea 726 -----
+                "execution_result",
+                {
+                    "success": semantic_memory_result.success,
+                    "message": semantic_memory_result.message,
+                    "output": semantic_memory_result.output,
+                    "metadata": semantic_memory_result.metadata,
+                },
+            )
+            self._presence_events.emit_state(
+                "completed",
+                message=semantic_memory_result.message,
+                data={"action": intent.action},
+            )
+            return semantic_memory_result
+
+        # Las consultas sobre la identidad y las capacidades de NEXUS
+        # son respuestas conversacionales. No requieren seleccionar ni
+        # ejecutar una herramienta, ni deben pasar por el DecisionEngine.
+        if intent.action == "system.about_nexus":
+            conversation_kind = intent.parameters.get("conversation_kind", "about")
+            if conversation_kind == "greeting":
+                message = "¡Hola! Soy NEXUS. Estoy acá y listo para ayudarte. ¿Qué necesitás?"
+----- ENGINE línea 798 -----
+                "execution_result",
+                {
+                    "success": True,
+                    "message": message,
+                    "output": result.output,
+                    "metadata": result.metadata,
+                },
+            )
+            self._presence_events.emit_state(
+                "completed",
+                message=message,
+                data={"action": intent.action, "kind": "conversation"},
+            )
+            return result
+
+        #
+        # ---------------------------------------------------------
+        # 5. DECISION
+        # ---------------------------------------------------------
+        #
+
+        stage_started_at = time.perf_counter()
+----- ENGINE línea 813 -----
+        #
+        # ---------------------------------------------------------
+        # 5. DECISION
+        # ---------------------------------------------------------
+        #
+
+        stage_started_at = time.perf_counter()
+
+        self._presence_events.emit_state(
+            "deciding",
+            message="NEXUS está evaluando la acción.",
+            data={
+                "intent": intent.action,
+                "confidence": intent.confidence,
+            },
+        )
+
+        cognitive_capability = None
+        cognitive_capability_result = None
+
+        if self._cognitive_capability_router is not None:
+            cognitive_capability = self._cognitive_capability_router.select(
+----- ENGINE línea 863 -----
+                message = f"Documento creado y verificado: {written.path} ({written.size_bytes} bytes)."
+                result = ExecutionResult(
+                    success=True, message=message,
+                    output={"kind": "document", "operation": "written", "path": written.path, "name": written.name, "size_bytes": written.size_bytes, "verified": True},
+                    metadata={"action": "documents.write_file", "verified_persisted": True},
+                )
+                self._conversation_memory.add("assistant", message, {"action": "documents.write_file", "verified_persisted": True})
+                self._memory.add("execution_result", {"success": True, "message": message, "output": result.output})
+                self._presence_events.emit_state("completed", message=message, data={"action": "documents.write_file", "success": True})
+                return result
+
+            if cognitive_capability.capability == "tasks" and cognitive_capability.operation == "create":
+                if not isinstance(cognitive_capability_result, Task):
+                    raise TypeError("tasks.create did not return a persisted Task.")
+                created = cognitive_capability_result
+                message = f"Tarea creada y guardada: {created.title}. Prioridad: {created.priority}. Vencimiento: {created.due_at.isoformat() if created.due_at else 'sin fecha'}. ID: {created.id}."
+                result = ExecutionResult(
+                    success=True,
+                    message=message,
+                    output={"kind": "task", "operation": "created", "task": {
+                        "id": created.id, "title": created.title, "description": created.description,
+                        "status": created.status.value, "priority": created.priority,
+----- ENGINE línea 883 -----
+                        "id": created.id, "title": created.title, "description": created.description,
+                        "status": created.status.value, "priority": created.priority,
+                        "created_at": created.created_at.isoformat(), "due_at": created.due_at.isoformat() if created.due_at else None,
+                    }},
+                    metadata={"action": "tasks.create", "verified_persisted": True},
+                )
+                self._conversation_memory.add("assistant", message, {"action": "tasks.create", "verified_persisted": True})
+                self._memory.add("execution_result", {"success": True, "message": message, "output": result.output})
+                self._presence_events.emit_state("completed", message=message, data={"action": "tasks.create", "success": True})
+                return result
+
+            if cognitive_capability.capability == "tasks" and cognitive_capability.operation == "get":
+                task = cognitive_capability_result
+                if task is None:
+                    message = "No encontré una tarea guardada con ese ID en el almacenamiento de NEXUS."
+                    result = ExecutionResult(success=True, message=message,
+                        output={"kind": "task", "operation": "get", "found": False},
+                        metadata={"action": "tasks.get", "verified_from_store": True})
+                else:
+                    message = (f"Tarea encontrada en el almacenamiento: {task.title}. "
+                        f"Prioridad: {task.priority}. Estado: {task.status.value}. "
+                        f"Vencimiento: {task.due_at.isoformat() if task.due_at else 'sin fecha'}. ID: {task.id}.")
+----- ENGINE línea 1011 -----
+                )
+                result = ExecutionResult(
+                    success=False, message=message,
+                    output={"kind": "unsupported_operation", "executed": False},
+                    metadata={"action": "system.unsupported_operation", "original_text": text, "tools_enabled": False},
+                )
+                self._conversation_memory.add("assistant", message, {"action": "system.unsupported_operation", "executed": False})
+                self._memory.add("execution_result", {"success": False, "message": message, "output": result.output})
+                self._presence_events.emit_state("idle", message=message, data={"action": "system.unsupported_operation", "success": False})
+                return result
+
+            self._presence_events.emit_state(
+                "conversing",
+                message="NEXUS está preparando una respuesta conversacional.",
+                data={"action": "conversation", "tools_enabled": False},
+            )
+            history = self._conversation_memory.recent(limit=12)
+            try:
+                if self._conversation_provider is None:
+                    raise RuntimeError("El proveedor conversacional no está configurado.")
+                self._presence_events.emit_state(
+                    "responding",
+----- ENGINE línea 1014 -----
+                    output={"kind": "unsupported_operation", "executed": False},
+                    metadata={"action": "system.unsupported_operation", "original_text": text, "tools_enabled": False},
+                )
+                self._conversation_memory.add("assistant", message, {"action": "system.unsupported_operation", "executed": False})
+                self._memory.add("execution_result", {"success": False, "message": message, "output": result.output})
+                self._presence_events.emit_state("idle", message=message, data={"action": "system.unsupported_operation", "success": False})
+                return result
+
+            self._presence_events.emit_state(
+                "conversing",
+                message="NEXUS está preparando una respuesta conversacional.",
+                data={"action": "conversation", "tools_enabled": False},
+            )
+            history = self._conversation_memory.recent(limit=12)
+            try:
+                if self._conversation_provider is None:
+                    raise RuntimeError("El proveedor conversacional no está configurado.")
+                self._presence_events.emit_state(
+                    "responding",
+                    message="NEXUS está generando una respuesta.",
+                    data={"provider": "ollama", "tools_enabled": False},
+                )
+----- ENGINE línea 1023 -----
+                "conversing",
+                message="NEXUS está preparando una respuesta conversacional.",
+                data={"action": "conversation", "tools_enabled": False},
+            )
+            history = self._conversation_memory.recent(limit=12)
+            try:
+                if self._conversation_provider is None:
+                    raise RuntimeError("El proveedor conversacional no está configurado.")
+                self._presence_events.emit_state(
+                    "responding",
+                    message="NEXUS está generando una respuesta.",
+                    data={"provider": "ollama", "tools_enabled": False},
+                )
+                message = await self._conversation_provider.respond(
+                    text=text,
+                    context=memory_context,
+                    history=history[:-1],
+                )
+                success = True
+                provider_status = "ollama"
+            except Exception as exc:
+                # No se ejecuta ninguna herramienta como fallback conversacional.
+----- ENGINE línea 1045 -----
+                provider_error = f"{type(exc).__name__}: {str(exc)}"[:900]
+                message = (
+                    "No pude generar la respuesta conversacional. "
+                    f"Detalle: {provider_error} "
+                    "No ejecuté ninguna acción."
+                )
+                success = False
+                provider_status = "unavailable"
+                self._presence_events.emit_state(
+                    "error",
+                    message="El proveedor conversacional no está disponible.",
+                    data={"provider": "ollama", "error": provider_error},
+                )
+
+            self._conversation_memory.add("assistant", message, {"provider": provider_status})
+            result = ExecutionResult(
+                success=success,
+                message=message,
+                output={"kind": "conversation", "response": message},
+                metadata={
+                    "action": "conversation.respond",
+                    "original_text": text,
+----- ENGINE línea 1079 -----
+                "requires_execution": False,
+                "alternatives": [],
+                "metadata": {"kind": "conversation", "tools_enabled": False},
+            })
+            self._memory.add("execution_result", {
+                "success": success, "message": message,
+                "output": result.output, "metadata": result.metadata,
+            })
+            self._presence_events.emit_state(
+                "completed" if success else "idle",
+                message=message,
+                data={"action": "conversation.respond", "success": success},
+            )
+            return result
+
+        # Las consultas cognitivas de Rules y Processes ya fueron
+        # resueltas por sus capabilities. No deben volver a Runtime.
+        if (
+            cognitive_capability is not None
+            and cognitive_capability.capability in {"rules", "processes", "tasks"}
+            and cognitive_capability.operation == "find_relevant"
+            and (
+----- ENGINE línea 1176 -----
+                {
+                    "success": result.success,
+                    "message": result.message,
+                    "output": result.output,
+                    "metadata": result.metadata,
+                },
+            )
+
+            self._presence_events.emit_state(
+                "completed",
+                message=result.message,
+                data={
+                    "action": intent.action,
+                    "result_count": len(item_items),
+                },
+            )
+
+            return result
+
+
+        # Las consultas cognitivas de Documents ya fueron resueltas
+        # por la capability. No deben volver a ejecutarse en Runtime.
+----- ENGINE línea 1281 -----
+                {
+                    "success": result.success,
+                    "message": result.message,
+                    "output": result.output,
+                    "metadata": result.metadata,
+                },
+            )
+
+            self._presence_events.emit_state(
+                "completed",
+                message="Consulta cognitiva de Documents completada.",
+                data={
+                    "action": intent.action,
+                    "result_count": len(document_items),
+                },
+            )
+
+            return result
+
+
+
+        #
+----- ENGINE línea 1359 -----
+                {
+                    "success": result.success,
+                    "message": result.message,
+                    "output": result.output,
+                    "metadata": result.metadata,
+                },
+            )
+
+            self._presence_events.emit_state(
+                "needs_confirmation",
+                message="NEXUS decidió no ejecutar la acción.",
+                data={
+                    "action": intent.action,
+                    "decision": decision.reason,
+                },
+            )
+
+            return result
+
+        #
+        # ---------------------------------------------------------
+        # 8. OBJECTIVE
+----- ENGINE línea 1456 -----
+        #
+        # ---------------------------------------------------------
+        # 11. RUNTIME
+        # ---------------------------------------------------------
+        #
+
+        stage_started_at = time.perf_counter()
+
+        self._presence_events.emit_state(
+            "executing",
+            message="NEXUS está ejecutando la acción.",
+            data={
+                "action": intent.action,
+            },
+        )
+
+        result = await self._runtime.execute(
+            execution_context
+        )
+
+        timings["runtime"] = (
+            time.perf_counter()
+----- ENGINE línea 1481 -----
+        #
+        # ---------------------------------------------------------
+        # 12. VERIFICATION
+        # ---------------------------------------------------------
+        #
+
+        stage_started_at = time.perf_counter()
+
+        self._presence_events.emit_state(
+            "verifying",
+            message="NEXUS está verificando el resultado.",
+            data={
+                "action": intent.action,
+            },
+        )
+
+        verification = self._verifier.verify(
+            objective=objective,
+            plan=plan,
+            result=result,
+        )
+
+----- ENGINE línea 1709 -----
+                    ),
+                    "evidence": list(
+                        verification.evidence
+                    ),
+                },
+            )
+
+        if result.success and verification.verified:
+            self._presence_events.emit_state(
+                "completed",
+                message="NEXUS completó y verificó la acción.",
+                data={
+                    "action": intent.action,
+                    "verification_confidence": (
+                        verification.confidence
+                    ),
+                },
+            )
+        else:
+            self._presence_events.emit_state(
+                "failed",
+                message="NEXUS no pudo completar y verificar la acción.",
+----- ENGINE línea 1720 -----
+                data={
+                    "action": intent.action,
+                    "verification_confidence": (
+                        verification.confidence
+                    ),
+                },
+            )
+        else:
+            self._presence_events.emit_state(
+                "failed",
+                message="NEXUS no pudo completar y verificar la acción.",
+                data={
+                    "action": intent.action,
+                    "verification_confidence": (
+                        verification.confidence
+                    ),
+                },
+            )
+
+        self._conversation_memory.add(
+            "assistant",
+            result.message,
+
+========== NEXUS MEMORY PATCH — EMISIONES ==========
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:369:                "execution_result",
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:370:                {
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:371:                    "success": semantic_memory_result.success,
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:372:                    "message": semantic_memory_result.message,
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:373:                    "output": semantic_memory_result.output,
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:374:                    "metadata": semantic_memory_result.metadata,
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:375:                },
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:376:            )
+> C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:377:            self._presence_events.emit_state(
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:378:                "completed",
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:379:                message=semantic_memory_result.message,
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:380:                data={"action": intent.action},
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:381:            )
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:382:            return semantic_memory_result
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:383:
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:384:        #
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:385:        # ---------------------------------------------------------
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:386:        # 5. DECISION
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:387:"""
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:388:    engine = replace_once(engine, old_intent_log, new_intent_log, "integración de memoria en Engine")
+  C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:389:

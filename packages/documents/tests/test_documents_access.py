@@ -81,6 +81,7 @@ def test_access_reports_supported_content_types():
 
     assert services.access.supported_content_types() == [
         "text/plain",
+        "text/markdown",
         "application/pdf",
     ]
 

@@ -1,88 +1,26 @@
 from __future__ import annotations
-
+from pathlib import Path
 from documents.content_version import DocumentContentVersion
-
+from shared.sqlite_dataclass_store import SQLiteDataclassStore
 
 class DocumentContentVersionStore:
-    def __init__(self) -> None:
-        self._versions: dict[str, DocumentContentVersion] = {}
-
-    def add(
-        self,
-        version: DocumentContentVersion,
-    ) -> DocumentContentVersion:
-        self._versions[version.id] = version
-        return version
-
-    def get(
-        self,
-        version_id: str,
-    ) -> DocumentContentVersion | None:
-        return self._versions.get(version_id)
-
-    def list(self) -> list[DocumentContentVersion]:
-        return list(self._versions.values())
-
-    def list_for_document(
-        self,
-        document_id: str,
-    ) -> list[DocumentContentVersion]:
-        return [
-            version
-            for version in self._versions.values()
-            if version.document_id == document_id
-        ]
-
-    def get_latest_for_document(
-        self,
-        document_id: str,
-    ) -> DocumentContentVersion | None:
+    def __init__(self, db_path: str | Path | None = None) -> None:
+        self._store = SQLiteDataclassStore(DocumentContentVersion, "document_content_versions", db_path)
+    def add(self, version: DocumentContentVersion) -> DocumentContentVersion: return self._store.add(version)
+    def get(self, version_id: str) -> DocumentContentVersion | None: return self._store.get(version_id)
+    def list(self) -> list[DocumentContentVersion]: return self._store.list()
+    def list_for_document(self, document_id: str) -> list[DocumentContentVersion]: return [v for v in self.list() if v.document_id == document_id]
+    def get_latest_for_document(self, document_id: str) -> DocumentContentVersion | None:
         versions = self.list_for_document(document_id)
-
-        if not versions:
-            return None
-
-        return max(
-            versions,
-            key=lambda version: version.version,
-        )
-
-    def get_next_version(
-        self,
-        document_id: str,
-    ) -> int:
-        latest = self.get_latest_for_document(
-            document_id
-        )
-
-        if latest is None:
-            return 1
-
-        return latest.version + 1
-
-    def remove(
-        self,
-        version_id: str,
-    ) -> DocumentContentVersion | None:
-        return self._versions.pop(version_id, None)
-
-    def remove_for_document(
-        self,
-        document_id: str,
-    ) -> int:
-        versions = [
-            version
-            for version in self._versions.values()
-            if version.document_id == document_id
-        ]
-
-        for version in versions:
-            self._versions.pop(version.id, None)
-
-        return len(versions)
-
-    def clear(self) -> None:
-        self._versions.clear()
-
-    def count(self) -> int:
-        return len(self._versions)
+        return max(versions, key=lambda item: item.version) if versions else None
+    def get_next_version(self, document_id: str) -> int:
+        latest = self.get_latest_for_document(document_id)
+        return latest.version + 1 if latest else 1
+    def remove(self, version_id: str) -> DocumentContentVersion | None: return self._store.remove(version_id)
+    def remove_for_document(self, document_id: str) -> int:
+        items = self.list_for_document(document_id)
+        for item in items: self._store.remove(item.id)
+        return len(items)
+    def clear(self) -> None: self._store.clear()
+    def count(self) -> int: return self._store.count()
+    def close(self) -> None: self._store.close()

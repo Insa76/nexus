@@ -47,7 +47,11 @@ class IntentRecognizer:
         # Conservamos el texto original para no perder mayúsculas
         # en valores que el usuario pide guardar.
         compound_parts = re.split(
-            r"\s+(?:(?:y|e)\s+)?(?:luego|después|despues|además|ademas)\s+|\s+(?:y|e)\s+",
+            # "y que" suele continuar la misma oración (por ejemplo,
+            # una nota de memoria) y no representa una segunda acción.
+            # Las acciones compuestas se separan por conectores explícitos
+            # como "y después", "y luego" o por "y" seguido de un verbo.
+            r"\s+(?:(?:y|e)\s+)?(?:luego|después|despues|además|ademas)\s+|\s+(?:y|e)\s+(?!que\b)",
             text.strip(),
             maxsplit=1,
             flags=re.IGNORECASE,
@@ -223,6 +227,86 @@ class IntentRecognizer:
                 },
             )
 
+        # Real, verifiable local document writing. Accept natural Spanish wording,
+        # including "con el siguiente contenido" and trailing save/location requests.
+        document_match = re.match(
+            r"^(?:cre[aá]|gener[aá]|escrib[ií])\s+(?:un\s+)?documento(?:\s+de\s+texto)?\s+(?:llamado|titulado)\s+(.+?)\s+con\s+(?:(?:el|su)\s+)?(?:siguiente\s+)?contenido\s*[:：]\s*(.+)$",
+            text.strip(), re.IGNORECASE | re.DOTALL,
+        )
+        if document_match:
+            name = document_match.group(1).strip().strip('"\'')
+            # La ubicación nunca forma parte del nombre. Admitimos variantes
+            # naturales antes del marcador de contenido y limpiamos puntuación
+            # que el usuario use para separar ambas instrucciones.
+            name = re.sub(
+                r"\s+(?:en|dentro\s+de)\s+(?:(?:la|tu|mi)\s+)?carpeta\s+de\s+documentos(?:\s+de\s+nexus)?\s*[,;.!]?\s*$",
+                "",
+                name,
+                flags=re.IGNORECASE,
+            ).strip()
+            name = re.sub(r"[,;.!]+$", "", name).strip().strip('"\'')
+            raw_content = document_match.group(2).strip()
+
+            # If the requested content is quoted, take exactly the first quoted
+            # payload and ignore subsequent instructions such as where to save it.
+            quoted_content = re.match(r'^["\'](.*?)["\'](?=[.!?]?(?:\s|$))', raw_content, re.DOTALL)
+            if quoted_content:
+                content = quoted_content.group(1)
+            else:
+                content = re.split(
+                    r"\s+(?:guard[aá]lo|gu[aá]rdalo|guard[aá]|guarda|almacen[aá]lo|confirm[aá]me)\b",
+                    raw_content,
+                    maxsplit=1,
+                    flags=re.IGNORECASE,
+                )[0]
+                content = re.sub(r"\s+en\s+(?:tu|mi|la)\s+carpeta\s+de\s+documentos.*$", "", content, flags=re.IGNORECASE | re.DOTALL)
+                content = content.strip().strip('"\'')
+
+            if name and content.strip():
+                return Intent(
+                    action="documents.write_file",
+                    original_text=text,
+                    parameters={"name": name, "content": content.strip()},
+                )
+
+        # Exact task lookup must be routed to the persistent task store.
+        task_id_match = re.search(
+            r"\b(?:id\s*[:#]?\s*|identificador\s*[:#]?\s*)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b",
+            text, re.IGNORECASE,
+        )
+        if task_id_match and re.search(r"\btareas?\b", normalized):
+            return Intent(
+                action="tasks.get",
+                original_text=text,
+                parameters={"task_id": task_id_match.group(1)},
+            )
+
+        # Query persisted tasks, not conversational guesses.
+        if re.match(r"^\s*[¿¡]?\s*(?:mostr[aá]me|mostrame|list[aá]|listar|consult[aá]|consultar|ver|cu[aá]les|cuáles)\b", normalized) and re.search(r"\btareas?\b", normalized):
+            return Intent(action="tasks.list", original_text=text, parameters={})
+        if re.match(r"^\s*[¿¡]?\s*(?:qu[eé]|que|cu[aá]l|cual)\b", normalized) and re.search(r"\btareas?\b", normalized) and re.search(r"\b(?:creamos|creaste|cre[eé]|pendientes|guardadas)\b", normalized):
+            return Intent(action="tasks.list", original_text=text, parameters={})
+
+        task_match = re.match(
+            r"^(?:cre[aá]r?|creame|creáme|agreg[aá]r?|anot[aá]r?|carg[aá]r?)\s+(?:una?\s+)?tarea(?:\s+(?:para|de)\s+|\s+llamada\s+|\s+)?(.+)$",
+            text.strip(), re.IGNORECASE | re.DOTALL,
+        )
+        if task_match:
+            raw_title = task_match.group(1).strip()
+            # Never treat confirmation instructions or metadata as part of the title.
+            quoted = re.match(r'^(["\'])(.*?)\1', raw_title, re.DOTALL)
+            if quoted:
+                title = quoted.group(2).strip()
+            else:
+                title = re.split(r"\s*[,;.]\s*|\s+con\s+prioridad\b|\s+y\s+vencimiento\b", raw_title, maxsplit=1, flags=re.IGNORECASE)[0].strip()
+            priority_match = re.search(r"\bprioridad\s+(alta|media|normal|baja|urgente)\b", text, re.IGNORECASE)
+            priority = {"alta":"high", "urgente":"high", "media":"normal", "normal":"normal", "baja":"low"}.get(priority_match.group(1).lower(), "normal") if priority_match else "normal"
+            due = "tomorrow" if re.search(r"\b(?:mañana|manana)\b", text, re.IGNORECASE) else None
+            if title:
+                params = {"title": title, "priority": priority}
+                if due: params["due_relative"] = due
+                return Intent(action="tasks.create", original_text=text, parameters=params)
+
         #
         # Explicit semantic memory
         #
@@ -236,6 +320,19 @@ class IntentRecognizer:
             text.strip(),
             re.IGNORECASE,
         )
+
+        if remember_match is None:
+            note_match = re.match(
+                r"^(?:record[aá]|recordame|acordate|acord[aá]te|guard[aá]|guarda|aprend[eé]|memoriz[aá])\s+(?:que\s+)?(.+?)[.!?]*$",
+                text.strip(), re.IGNORECASE,
+            )
+            if note_match:
+                note = note_match.group(1).strip().rstrip(".!?")
+                if note:
+                    # Keep the full user wording as a retrievable durable note.
+                    key_words = re.findall(r"[a-záéíóúñ0-9]+", note.lower())
+                    topic = " ".join(key_words[-5:]) or "general"
+                    return Intent(action="system.remember_fact", original_text=text, parameters={"subject": "user", "predicate": f"nota {topic}", "value": note})
 
         if remember_match:
             predicate = re.sub(
@@ -407,6 +504,34 @@ class IntentRecognizer:
                             "application": application,
                         },
                     )
+
+        # Las aplicaciones conocidas tienen prioridad sobre la regla genérica
+        # de apertura de archivos. Sin esta distinción, "abrí notepad" se
+        # interpreta como un archivo llamado notepad en el escritorio.
+        known_applications = {
+            "notepad", "notepad.exe", "bloc de notas",
+            "calculator", "calculadora", "calc", "calc.exe",
+            "paint", "mspaint", "mspaint.exe",
+            "chrome", "google chrome", "spotify",
+        }
+        explicit_open_match = re.match(
+            r"^(?:abr[ií]|abrir|abrime|abrirme|ejecut[aá]|ejecutar|"
+            r"inici[aá]|iniciar)\s+(.+?)\s*[.!?]*$",
+            normalized,
+            re.IGNORECASE,
+        )
+        if explicit_open_match:
+            requested_application = re.sub(
+                r"^(?:la|el|un|una)\s+", "",
+                explicit_open_match.group(1).strip(),
+                flags=re.IGNORECASE,
+            )
+            if requested_application in known_applications:
+                return Intent(
+                    action="system.open_app",
+                    original_text=text,
+                    parameters={"application": requested_application},
+                )
 
         # Distinguir documentos de aplicaciones antes de la regla genérica system.open_app.
         file_match = re.match(

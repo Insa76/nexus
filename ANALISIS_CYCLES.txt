@@ -1,0 +1,124 @@
+
+Path                                                  LineNumber Line
+----                                                  ---------- ----
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx         32 type TimelineStatus =
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx         38 type TimelineEvent = {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx         42   status: TimelineStatus;
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx        927 function getTimelineStatus(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx        931 ): TimelineStatus {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx        958 function buildTimeline(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx        960 ): TimelineEvent[] {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx        969    * 9.12C — TIMELINE CYCLE ISOLATION
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx        989       status: getTimelineStatus(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       1617   const [selectedTimelineEventId, setSelectedTimelineEventId] =
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       1622    * 9.19 — COGNITIVE CYCLE HISTORY
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       1740    * Replay recorre el último ciclo ya aislado por Timeline.
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       1870   const timeline = buildTimeline(presence);
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2018   const selectedTimelineEventIndex = timeline.findIndex(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2019     (event) => event.id === selectedTimelineEventId,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2023     selectedTimelineEventIndex > 0;
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2026     selectedTimelineEventIndex >= 0 &&
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2027     selectedTimelineEventIndex < timeline.length - 1;
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2036   function selectPreviousTimelineEvent(): void {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2047     setSelectedTimelineEventId(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2048       timeline[selectedTimelineEventIndex - 1].id,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2052   function selectNextTimelineEvent(): void {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2063     setSelectedTimelineEventId(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2064       timeline[selectedTimelineEventIndex + 1].id,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2068   const selectedTimelineEvent =
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2070       ? timeline[replayIndex] ?? null
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2071       : timeline.find(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2072           (event) => event.id === selectedTimelineEventId,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2076     if (timeline.length === 0) {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2083     autoFollowCycleRef.current = timeline[0].id;
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2090     setSelectedTimelineEventId(timeline[0].id);
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2094     if (!replayActive || timeline.length === 0) {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2105    * Reproduce un ciclo ya existente en la Timeline.
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2109   const replayPlayingInView = replayPlaying && timeline.length > 0 && replayIndex < timeline.length - 1;
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2117     if (timeline.length === 0 || replayIndex >= timeline.length - 1) {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2126       setSelectedTimelineEventId(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2127         timeline[nextIndex].id,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2138     timeline.length,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2139     timeline[replayIndex]?.id,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2149    * La Timeline puede llegar completa en un snapshot; eso no
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2168     if (timeline.length === 0) {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2172     const cycleId = timeline[0].id;
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2185     setSelectedTimelineEventId(timeline[0].id);
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2198       if (currentIndex >= timeline.length) {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2203       setSelectedTimelineEventId(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2204         timeline[currentIndex].id,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2219     timeline.length,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2220     timeline[0]?.id,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2345     setSelectedTimelineEventId(null);
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2412     function handleTimelineKeyboard(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2415       if (!selectedTimelineEventId) {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2432         selectPreviousTimelineEvent();
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2438         selectNextTimelineEvent();
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2448         setSelectedTimelineEventId(null);
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2456       handleTimelineKeyboard,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2462         handleTimelineKeyboard,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2466     selectedTimelineEventId,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2631             <section className="panel timeline-panel">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2633                 <span>COGNITIVE TIMELINE</span>
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2640               <div className="timeline">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2641                 {timeline.map((event) => {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2643                     selectedTimelineEventId === event.id;
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2648                       className={`timeline-item timeline-${event.status}${
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2650                           ? " timeline-selected"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2656                           selectedTimelineEventId ===
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2662                           setSelectedTimelineEventId(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2678                         setSelectedTimelineEventId(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2691                         className={`timeline-node ${event.status}`}
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2702                       <span className="timeline-content">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2703                         <span className="timeline-main">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2704                           <span className="timeline-time">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2708                           <span className="timeline-label">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2714                           <span className="timeline-detail">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2724               {selectedTimelineEvent && (
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2726                   className="timeline-focus"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2729                   <div className="timeline-focus-header">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2734                       className="timeline-focus-close"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2739                         setSelectedTimelineEventId(
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2749                       aria-label="Close timeline focus"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2756                     className="timeline-focus-semantic"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2759                         selectedTimelineEvent.eventType,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2765                         selectedTimelineEvent.eventType,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2770                   <div className="timeline-focus-state">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2771                     {selectedTimelineEvent.state.toUpperCase()}
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2774                   <div className="timeline-focus-label">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2775                     {selectedTimelineEvent.label}
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2778                   <div className="timeline-focus-fields">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2780                       selectedTimelineEvent.eventType,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2781                       selectedTimelineEvent.data,
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2785                         className="timeline-focus-field"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2796                   <div className="timeline-focus-time">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2797                     {selectedTimelineEvent.time}
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2800                   <div className="timeline-focus-replay">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2803                       className="timeline-focus-replay-button"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2811                       disabled={timeline.length === 0}
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2828                       <span className="timeline-focus-replay-status">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2829                         REPLAY {replayIndex + 1} / {timeline.length}
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2834                   <div className="timeline-focus-navigation">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2837                       className="timeline-focus-nav-button"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2839                         selectPreviousTimelineEvent
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2849                     <span className="timeline-focus-nav-position">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2850                       {selectedTimelineEventIndex +
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2852                       / {timeline.length}
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2857                       className="timeline-focus-nav-button"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2859                         selectNextTimelineEvent
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2875                 <span>COGNITIVE CYCLES</span>
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2893                         {currentCycle?.eventCount ?? timeline.length} EVENTS · {
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       2903                       No previous cognitive cycles.
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3002                         className="timeline-focus-replay-button"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3027                         <span className="timeline-focus-replay-status">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3038                         <div className="timeline-focus-header">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3043                           className="timeline-focus-semantic"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3055                         <div className="timeline-focus-state">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3059                         <div className="timeline-focus-label">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3063                         <div className="timeline-focus-fields">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3070                               className="timeline-focus-field"
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3079                           <div className="timeline-focus-time">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3084                         <div className="timeline-focus-time">
+C:\Users\cdi40\Desktop\nexus\apps\console\src\App.tsx       3153                   At least two historical cognitive cycles are required
+
+

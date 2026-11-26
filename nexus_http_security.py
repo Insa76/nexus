@@ -14,10 +14,13 @@ ALLOWED_BROWSER_ORIGINS = frozenset(
         "http://127.0.0.1:5173",
         "http://localhost:5174",
         "http://127.0.0.1:5174",
+        "http://127.0.0.1:8765",
+        "http://localhost:8765",
     }
 )
 ALLOWED_HOST_NAMES = frozenset({"localhost", "127.0.0.1"})
 API_PORT = 8765
+ALLOWED_CORS_METHODS = ("GET", "POST", "PUT", "DELETE", "OPTIONS")
 MAX_REQUEST_BODY_BYTES = 1_048_576  # 1 MiB por solicitud JSON
 
 

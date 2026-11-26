@@ -8,7 +8,7 @@ from documents.format_reader import DocumentFormatReader
 
 class TextFormatReader:
     """
-    Reader especializado para documentos de texto plano.
+    Reader para documentos de texto plano y Markdown.
     """
 
     def __init__(
@@ -21,7 +21,7 @@ class TextFormatReader:
         self,
         document_type: DocumentType,
     ) -> bool:
-        return document_type.mime_type == "text/plain"
+        return document_type.mime_type in {"text/plain", "text/markdown"}
 
     def read(
         self,

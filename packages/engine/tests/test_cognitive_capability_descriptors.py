@@ -15,7 +15,7 @@ def test_router_exposes_available_cognitive_capabilities():
 
     descriptors = router.descriptors
 
-    assert len(descriptors) == 1
+    assert len(descriptors) == 2
 
     descriptor = descriptors[0]
 

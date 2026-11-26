@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from documents.access import DocumentsAccess
 from documents.artifact_reader import ArtifactReader
@@ -56,10 +57,10 @@ class DocumentServices:
     context_access: DocumentContextAccess
 
 
-def build_document_services() -> DocumentServices:
-    document_store = DocumentStore()
-    artifact_store = ArtifactStore()
-    content_store = ContentStore()
+def build_document_services(db_path: str | Path | None = None) -> DocumentServices:
+    document_store = DocumentStore(db_path)
+    artifact_store = ArtifactStore(db_path)
+    content_store = ContentStore(db_path)
 
     ingestion_registry = IngestionRegistry()
     type_resolver = DocumentTypeResolver()
@@ -67,9 +68,9 @@ def build_document_services() -> DocumentServices:
 
     artifact_reader: ArtifactReader = LocalArtifactReader()
 
-    ingestion_record_store = DocumentIngestionRecordStore()
-    content_version_store = DocumentContentVersionStore()
-    knowledge_record_store = DocumentKnowledgeRecordStore()
+    ingestion_record_store = DocumentIngestionRecordStore(db_path)
+    content_version_store = DocumentContentVersionStore(db_path)
+    knowledge_record_store = DocumentKnowledgeRecordStore(db_path)
 
     semantic_analysis_service = DocumentSemanticAnalysisService(
         analyzer=RuleBasedSemanticAnalyzer(),
@@ -87,6 +88,10 @@ def build_document_services() -> DocumentServices:
         "text/plain",
         text_ingestor,
     )
+    ingestion_registry.register(
+        "text/markdown",
+        TextIngestor(reader=artifact_reader, content_type="text/markdown"),
+    )
 
     ingestion_service = DocumentIngestionService(
         registry=ingestion_registry,
@@ -95,12 +100,18 @@ def build_document_services() -> DocumentServices:
 
     format_reader_registry = FormatReaderRegistry()
 
+    # Plain text and Markdown share the same UTF-8 reader; the resolved
+    # MIME type is preserved by FormatIngestionService in DocumentContent.
     text_format_reader = TextFormatReader(
         artifact_reader=artifact_reader,
     )
 
     format_reader_registry.register(
         "text/plain",
+        text_format_reader,
+    )
+    format_reader_registry.register(
+        "text/markdown",
         text_format_reader,
     )
 

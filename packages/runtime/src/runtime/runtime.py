@@ -56,6 +56,9 @@ class Runtime:
 
         self.executor: Executor | None = None
 
+        # SQLite execution history is configured by Bootstrap.
+        self.execution_store = None
+
     def configure_actions(
         self,
         registry: ActionRegistry,

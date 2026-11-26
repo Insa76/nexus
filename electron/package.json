@@ -1,11 +1,14 @@
 {
   "name": "nexus-desktop",
   "version": "1.0.0",
+  "private": true,
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "build:console": "npm --prefix ../apps/console run build",
+    "build:portable": "powershell -NoProfile -ExecutionPolicy Bypass -File ./build-portable.ps1"
   },
   "devDependencies": {
-    "electron": "^40.6.0"
+    "electron": "^45.4.1"
   }
 }

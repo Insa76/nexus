@@ -7,6 +7,7 @@ from typing import Any
 from documents.capability import DocumentCapability
 from documents.models import Document
 from documents.query import DocumentQueryResult
+from documents.file_writer import LocalDocumentWriter, WrittenFile
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,8 +40,13 @@ class DocumentCognitiveAccess:
     def __init__(
         self,
         capability: DocumentCapability,
+        writer: LocalDocumentWriter | None = None,
     ) -> None:
         self._capability = capability
+        self._writer = writer or LocalDocumentWriter()
+
+    def write_file(self, *, name: str, content: str, overwrite: bool = False) -> WrittenFile:
+        return self._writer.write(name=name, content=content, overwrite=overwrite)
 
     def find_relevant(
         self,

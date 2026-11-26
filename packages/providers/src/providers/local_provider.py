@@ -2,23 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from adapters.windows.app_launcher import (
-    WindowsAppLauncher,
-)
-from adapters.windows.file_opener import WindowsFileOpener
-
-from adapters.windows.process_manager import (
-    WindowsProcessManager,
-)
-
-from adapters.windows.screen_capture import (
-    WindowsScreenCapture,
-)
-
-from adapters.windows.volume_control import (
-    WindowsVolumeControl,
-)
-
 from providers.provider import ToolProvider
 from providers.tool import Tool
 
@@ -47,21 +30,41 @@ class LocalProvider(ToolProvider):
     name = "local"
 
     def __init__(self) -> None:
+        # Platform adapters are loaded only when their capability is used.
+        # This keeps the provider registry importable in non-Windows tooling.
+        self._launcher = None
+        self._file_opener = None
+        self._process_manager = None
+        self._screen_capture = None
+        self._volume_control = None
 
-        self._launcher = WindowsAppLauncher()
-        self._file_opener = WindowsFileOpener()
-
-        self._process_manager = (
-            WindowsProcessManager()
-        )
-
-        self._screen_capture = (
-            WindowsScreenCapture()
-        )
-
-        self._volume_control = (
-            WindowsVolumeControl()
-        )
+    def _adapter(self, name: str):
+        if name == "launcher":
+            if self._launcher is None:
+                from adapters.windows.app_launcher import WindowsAppLauncher
+                self._launcher = WindowsAppLauncher()
+            return self._launcher
+        if name == "file_opener":
+            if self._file_opener is None:
+                from adapters.windows.file_opener import WindowsFileOpener
+                self._file_opener = WindowsFileOpener()
+            return self._file_opener
+        if name == "process_manager":
+            if self._process_manager is None:
+                from adapters.windows.process_manager import WindowsProcessManager
+                self._process_manager = WindowsProcessManager()
+            return self._process_manager
+        if name == "screen_capture":
+            if self._screen_capture is None:
+                from adapters.windows.screen_capture import WindowsScreenCapture
+                self._screen_capture = WindowsScreenCapture()
+            return self._screen_capture
+        if name == "volume_control":
+            if self._volume_control is None:
+                from adapters.windows.volume_control import WindowsVolumeControl
+                self._volume_control = WindowsVolumeControl()
+            return self._volume_control
+        raise KeyError(f"Unknown local adapter: {name}")
 
     def tools(self) -> list[Tool]:
         """
@@ -204,7 +207,7 @@ class LocalProvider(ToolProvider):
     ) -> Any:
 
         if tool == "windows.open_file":
-            return self._file_opener.open(
+            return self._adapter("file_opener").open(
                 parameters.get("file_name", ""),
                 parameters.get("location", "desktop"),
                 parameters.get("extension"),
@@ -260,13 +263,13 @@ class LocalProvider(ToolProvider):
         if not application:
             return False
 
-        return self._launcher.open(
+        return self._adapter("launcher").open(
             application
         )
 
     async def _list_processes(self) -> Any:
 
-        return self._process_manager.list()
+        return self._adapter("process_manager").list()
 
     async def _close_app(
         self,
@@ -280,13 +283,13 @@ class LocalProvider(ToolProvider):
         if not application:
             return False
 
-        return self._process_manager.close(
+        return self._adapter("process_manager").close(
             application
         )
 
     async def _capture_screen(self) -> Any:
 
-        return self._screen_capture.capture()
+        return self._adapter("screen_capture").capture()
 
     async def _set_volume(
         self,
@@ -298,22 +301,22 @@ class LocalProvider(ToolProvider):
         if level is None:
             return False
 
-        return self._volume_control.set(
+        return self._adapter("volume_control").set(
             float(level)
         )
 
     async def _get_volume(self) -> Any:
 
-        return self._volume_control.get()
+        return self._adapter("volume_control").get()
 
     async def _mute(self) -> Any:
 
-        return self._volume_control.mute()
+        return self._adapter("volume_control").mute()
 
     async def _unmute(self) -> Any:
 
-        return self._volume_control.unmute()
+        return self._adapter("volume_control").unmute()
 
     async def _get_mute(self) -> Any:
 
-        return self._volume_control.is_muted()
+        return self._adapter("volume_control").is_muted()

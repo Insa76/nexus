@@ -9,6 +9,9 @@ from bootstrap.assistant_services import AssistantServices
 class AssistantServicesLifecycle:
     """
     Controls the lifecycle of Assistant Layer services.
+
+    The scheduler remains alive even when there are no pending
+    reminders, allowing new schedules to be registered at runtime.
     """
 
     def __init__(self, services: AssistantServices) -> None:
@@ -17,10 +20,17 @@ class AssistantServicesLifecycle:
         self._scheduler_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
-        """Restore pending reminder schedules and start the scheduler."""
+        """Restore pending schedules and start the persistent scheduler."""
 
         if self.running:
-            return
+            if (
+                self._scheduler_task is not None
+                and not self._scheduler_task.done()
+            ):
+                return
+
+            self.running = False
+            self._scheduler_task = None
 
         self.services.reminder_scheduler.reconcile()
 
@@ -28,32 +38,48 @@ class AssistantServicesLifecycle:
 
         try:
             self._scheduler_task = asyncio.create_task(
-                self.services.scheduler.start(keep_alive=True)
+                self.services.scheduler.start(keep_alive=True),
+                name="nexus-assistant-scheduler",
             )
-        except Exception:
+
+            # Allow the scheduler to initialize on its owning event loop.
+            await asyncio.sleep(0)
+
+            if self._scheduler_task.done():
+                await self._scheduler_task
+                raise RuntimeError(
+                    "El Scheduler finalizó inesperadamente durante el inicio."
+                )
+
+        except BaseException:
             self.running = False
+            self._scheduler_task = None
             raise
 
     async def stop(self) -> None:
-        """Stop the background scheduler."""
+        """Stop the scheduler and wait for its background task."""
 
-        if not self.running:
+        task = self._scheduler_task
+
+        if not self.running and task is None:
             return
 
         self.running = False
 
-        await self.services.scheduler.stop()
+        try:
+            await self.services.scheduler.stop()
 
-        if self._scheduler_task is not None:
-            try:
-                await self._scheduler_task
-            except asyncio.CancelledError:
-                pass
-            finally:
-                self._scheduler_task = None
+            if task is not None:
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+
+        finally:
+            self._scheduler_task = None
 
     async def restart(self) -> None:
-        """Restart the services."""
+        """Restart the assistant services."""
 
         await self.stop()
         await self.start()

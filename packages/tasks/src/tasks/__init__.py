@@ -1,3 +1,5 @@
+from tasks.capability import TaskCapability
+from tasks.cognitive import TaskCognitiveAccess, TaskCognitiveResult
 from tasks.lifecycle import (
     InvalidTaskTransition,
     can_transition,
@@ -31,6 +33,9 @@ from tasks.temporal_schedule import TemporalSchedule
 
 __all__ = [
     "Task",
+    "TaskCapability",
+    "TaskCognitiveAccess",
+    "TaskCognitiveResult",
     "TaskStatus",
     "TaskStore",
     "TaskResolver",

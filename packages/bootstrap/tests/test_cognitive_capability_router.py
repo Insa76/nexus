@@ -15,6 +15,7 @@ def test_bootstrap_injects_cognitive_capability_router_into_engine():
     assert router.document_access is engine.document_cognitive_access
     assert router.process_access is engine.process_cognitive_access
     assert router.rule_access is engine.rule_cognitive_access
+    assert router.task_access is engine.task_cognitive_access
 
 
 def test_bootstrap_exposes_all_cognitive_capability_operations():
@@ -34,6 +35,11 @@ def test_bootstrap_exposes_all_cognitive_capability_operations():
             "documents",
             "find_relevant",
             "documents.find_relevant",
+        ),
+        (
+            "documents",
+            "write_file",
+            "documents.write_file",
         ),
         (
             "processes",
@@ -64,5 +70,25 @@ def test_bootstrap_exposes_all_cognitive_capability_operations():
             "rules",
             "list",
             "rules.list",
+        ),
+        (
+            "tasks",
+            "create",
+            "tasks.create",
+        ),
+        (
+            "tasks",
+            "find_relevant",
+            "tasks.find_relevant",
+        ),
+        (
+            "tasks",
+            "get",
+            "tasks.get",
+        ),
+        (
+            "tasks",
+            "list",
+            "tasks.list",
         ),
     }

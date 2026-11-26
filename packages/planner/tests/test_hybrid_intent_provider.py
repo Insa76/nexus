@@ -14,6 +14,34 @@ class OllamaMustNotBeCalled:
 
 
 @pytest.mark.asyncio
+async def test_hybrid_recognizes_nexus_identity_question_without_ollama() -> None:
+    provider = HybridIntentProvider(
+        rule_provider=RuleIntentProvider(IntentRecognizer()),
+        ollama_provider=OllamaMustNotBeCalled(),  # type: ignore[arg-type]
+    )
+
+    intent = await provider.recognize(
+        "Hola, ¿quién sos y qué podés hacer?"
+    )
+
+    assert intent.action == "system.about_nexus"
+    assert intent.confidence == 1.0
+    assert intent.original_text == "Hola, ¿quién sos y qué podés hacer?"
+
+
+@pytest.mark.asyncio
+async def test_hybrid_recognizes_capability_question_without_ollama() -> None:
+    provider = HybridIntentProvider(
+        rule_provider=RuleIntentProvider(IntentRecognizer()),
+        ollama_provider=OllamaMustNotBeCalled(),  # type: ignore[arg-type]
+    )
+
+    intent = await provider.recognize("¿Para qué servís?")
+
+    assert intent.action == "system.about_nexus"
+
+
+@pytest.mark.asyncio
 async def test_hybrid_keeps_deterministic_intent_for_date_and_time_phrase() -> None:
     provider = HybridIntentProvider(
         rule_provider=RuleIntentProvider(IntentRecognizer()),
@@ -37,3 +65,29 @@ async def test_hybrid_still_splits_recognized_compound_actions() -> None:
 
     assert intent.action == "system.get_time"
     assert len(intent.sub_intents) == 2
+
+
+@pytest.mark.asyncio
+async def test_hybrid_recognizes_greeting_without_ollama() -> None:
+    provider = HybridIntentProvider(
+        rule_provider=RuleIntentProvider(IntentRecognizer()),
+        ollama_provider=OllamaMustNotBeCalled(),  # type: ignore[arg-type]
+    )
+
+    intent = await provider.recognize("Hola, NEXUS")
+
+    assert intent.action == "system.about_nexus"
+    assert intent.parameters["conversation_kind"] == "greeting"
+
+
+@pytest.mark.asyncio
+async def test_hybrid_recognizes_combined_greeting_and_status_without_ollama() -> None:
+    provider = HybridIntentProvider(
+        rule_provider=RuleIntentProvider(IntentRecognizer()),
+        ollama_provider=OllamaMustNotBeCalled(),  # type: ignore[arg-type]
+    )
+
+    intent = await provider.recognize("Hola, NEXUS. ¿Estás operativo?")
+
+    assert intent.action == "system.about_nexus"
+    assert intent.parameters["conversation_kind"] == "status"

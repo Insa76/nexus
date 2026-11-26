@@ -189,7 +189,8 @@ def test_document_services_report_text_plain_as_supported():
     services = build_document_services()
 
     assert services.access.supported_content_types() == [
-        "text/plain"
+        "text/plain",
+        "text/markdown",
     ]
 
 

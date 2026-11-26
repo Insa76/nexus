@@ -1,34 +1,16 @@
 from __future__ import annotations
-
+from pathlib import Path
 from documents.artifacts import DocumentArtifact
-
+from shared.sqlite_dataclass_store import SQLiteDataclassStore
 
 class ArtifactStore:
-    def __init__(self) -> None:
-        self._artifacts: dict[str, DocumentArtifact] = {}
-
-    def add(self, artifact: DocumentArtifact) -> DocumentArtifact:
-        self._artifacts[artifact.id] = artifact
-        return artifact
-
-    def get(self, artifact_id: str) -> DocumentArtifact | None:
-        return self._artifacts.get(artifact_id)
-
-    def list(self) -> list[DocumentArtifact]:
-        return list(self._artifacts.values())
-
-    def update(self, artifact: DocumentArtifact) -> DocumentArtifact:
-        if artifact.id not in self._artifacts:
-            raise KeyError(f"Artifact not found: {artifact.id}")
-
-        self._artifacts[artifact.id] = artifact
-        return artifact
-
-    def remove(self, artifact_id: str) -> DocumentArtifact | None:
-        return self._artifacts.pop(artifact_id, None)
-
-    def clear(self) -> None:
-        self._artifacts.clear()
-
-    def count(self) -> int:
-        return len(self._artifacts)
+    def __init__(self, db_path: str | Path | None = None) -> None:
+        self._store = SQLiteDataclassStore(DocumentArtifact, "document_artifacts", db_path)
+    def add(self, artifact: DocumentArtifact) -> DocumentArtifact: return self._store.add(artifact)
+    def get(self, artifact_id: str) -> DocumentArtifact | None: return self._store.get(artifact_id)
+    def list(self) -> list[DocumentArtifact]: return self._store.list()
+    def update(self, artifact: DocumentArtifact) -> DocumentArtifact: return self._store.update(artifact)
+    def remove(self, artifact_id: str) -> DocumentArtifact | None: return self._store.remove(artifact_id)
+    def clear(self) -> None: self._store.clear()
+    def count(self) -> int: return self._store.count()
+    def close(self) -> None: self._store.close()

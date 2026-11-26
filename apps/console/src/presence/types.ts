@@ -28,6 +28,7 @@ export type NexusVerificationStatus =
   | "pending"
   | "verified"
   | "verified_with_limited_evidence"
+  | "not_required"
   | "failed";
 
 export type NexusMemoryStatus =
@@ -93,6 +94,7 @@ export interface NexusPresenceExecution {
   status: NexusExecutionStatus;
   action?: string;
   result?: unknown;
+  message?: string;
   error?: string | null;
 }
 

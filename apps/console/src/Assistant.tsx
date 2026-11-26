@@ -1,3 +1,4 @@
+﻿import { apiFetch } from "./apiClient";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -95,7 +96,7 @@ export default function Assistant() {
       window.nexusDesktop?.onVoiceEvent((event) => {
         if (event.type === "status") {
           if (event.state === "listening") {
-            setFeedback("NEXUS está escuchando...");
+            setFeedback("NEXUS estÃ¡ escuchando...");
           } else if (event.message) {
             setFeedback(event.message);
           }
@@ -124,11 +125,11 @@ export default function Assistant() {
             });
 
             setFeedback(
-              "Transcripción lista. Revisá la instrucción y enviala."
+              "TranscripciÃ³n lista. RevisÃ¡ la instrucciÃ³n y enviala."
             );
           } else {
             setFeedback(
-              "No se reconoció ninguna instrucción. Podés volver a intentarlo."
+              "No se reconociÃ³ ninguna instrucciÃ³n. PodÃ©s volver a intentarlo."
             );
           }
 
@@ -183,13 +184,18 @@ export default function Assistant() {
     }
   }
 
+  
   async function startVoice() {
     const desktop = window.nexusDesktop;
 
     if (!desktop) {
       setFeedback(
-        "La entrada de voz local está disponible en la ventana de escritorio de NEXUS."
+        "La entrada de voz local estÃ¡ disponible en la ventana de escritorio de NEXUS."
       );
+      return;
+    }
+
+    if (busy || voiceActive) {
       return;
     }
 
@@ -209,8 +215,13 @@ export default function Assistant() {
             "No se pudo iniciar el reconocimiento de voz."
         );
       }
+
+      // No sobrescribir el estado informado por Python.
+      // Los eventos status controlan la interfaz durante
+      // la descarga, carga del modelo y escucha.
     } catch (error) {
       setVoiceActive(false);
+      setVoiceDraft("");
 
       setFeedback(
         error instanceof Error
@@ -219,6 +230,7 @@ export default function Assistant() {
       );
     }
   }
+
 
   async function stopVoice() {
     const desktop = window.nexusDesktop;
@@ -229,7 +241,7 @@ export default function Assistant() {
     }
 
     setFeedback(
-      "Finalizando la captura y preparando la transcripción..."
+      "Finalizando la captura y preparando la transcripciÃ³n..."
     );
 
     try {
@@ -274,11 +286,11 @@ export default function Assistant() {
     setBusy(true);
 
     setFeedback(
-      "NEXUS está procesando la instrucción..."
+      "NEXUS estÃ¡ procesando la instrucciÃ³n..."
     );
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         "http://127.0.0.1:8765/api/execute",
         {
           method: "POST",
@@ -340,7 +352,7 @@ export default function Assistant() {
         setFeedback(payload);
       } else {
         setFeedback(
-          "Instrucción enviada. No se recibió contenido de respuesta."
+          "InstrucciÃ³n enviada. No se recibiÃ³ contenido de respuesta."
         );
       }
 
@@ -349,7 +361,7 @@ export default function Assistant() {
       setFeedback(
         error instanceof Error
           ? error.message
-          : "No se pudo enviar la instrucción."
+          : "No se pudo enviar la instrucciÃ³n."
       );
     } finally {
       setBusy(false);
@@ -364,20 +376,20 @@ export default function Assistant() {
     >
       {!expanded ? (
         <button
-          className="presence-orb"
           type="button"
+          className="presence-orb"
+          onClick={togglePanel}
           aria-label="Activar NEXUS"
           title="Activar NEXUS"
-          onClick={togglePanel}
         >
-          <span className="orb-halo" />
-          <span className="orb-core" />
+          <span className="orb-halo" aria-hidden="true" />
+          <span className="orb-core" aria-hidden="true" />
         </button>
       ) : (
         <section className="assistant-panel">
           <header className="assistant-header">
             <span className="assistant-brand">
-              <span className="mini-orb" />
+              <span className="mini-orb" aria-hidden="true" />
 
               NEXUS
 
@@ -391,7 +403,7 @@ export default function Assistant() {
               aria-label="Volver al modo discreto"
               title="Minimizar"
             >
-              −
+              âˆ’
             </button>
           </header>
 
@@ -405,8 +417,8 @@ export default function Assistant() {
               onChange={(event) =>
                 setCommand(event.target.value)
               }
-              placeholder="Escribí o dictá una instrucción..."
-              aria-label="Instrucción para NEXUS"
+              placeholder="EscribÃ­ o dictÃ¡ una instrucciÃ³n..."
+              aria-label="InstrucciÃ³n para NEXUS"
               disabled={busy}
             />
 
@@ -418,10 +430,10 @@ export default function Assistant() {
                 voiceActive ||
                 !command.trim()
               }
-              aria-label="Enviar instrucción"
+              aria-label="Enviar instrucciÃ³n"
               title="Enviar"
             >
-              ↑
+              â†‘
             </button>
           </form>
 
@@ -460,7 +472,7 @@ export default function Assistant() {
               title={
                 voiceActive
                   ? "Detener captura de voz"
-                  : "Dar una instrucción hablada"
+                  : "Dar una instrucciÃ³n hablada"
               }
               aria-label={
                 voiceActive
@@ -476,3 +488,4 @@ export default function Assistant() {
     </main>
   );
 }
+

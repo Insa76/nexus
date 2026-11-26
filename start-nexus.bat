@@ -13,7 +13,7 @@ if errorlevel 1 (
 echo Iniciando runtime modular de NEXUS V1...
 echo Servidor local: http://127.0.0.1:8765
 echo Para detenerlo, presiona Ctrl+C.
-uv run python -u server.py
+uv run --locked --all-packages --no-dev python -u server.py
 set "NEXUS_EXIT=%ERRORLEVEL%"
 
 if not "%NEXUS_EXIT%"=="0" (

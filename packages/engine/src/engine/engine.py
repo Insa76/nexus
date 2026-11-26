@@ -5,6 +5,7 @@ import re
 from memory import WorkingMemory
 from memory.episode import Episode
 from memory.episode_memory import EpisodeMemory
+from memory.conversation_memory import ConversationMemory
 from memory.semantic_knowledge_extractor import (
     SemanticKnowledgeExtractor,
 )
@@ -12,6 +13,7 @@ from memory.semantic_memory import SemanticMemory
 from memory.semantic_retriever import SemanticRetriever
 
 from planner.intent_provider import IntentProvider
+from planner.conversation_provider import ConversationProvider
 from planner.objective_factory import ObjectiveFactory
 from planner.planner import Planner
 from planner.execution_context import ExecutionContext
@@ -33,6 +35,10 @@ from processes.capability import ProcessCapability
 from processes.cognitive import ProcessCognitiveAccess
 from rules.capability import RuleCapability
 from rules.cognitive import RuleCognitiveAccess
+from tasks.capability import TaskCapability
+from tasks.cognitive import TaskCognitiveAccess
+from tasks.models import Task
+from documents.file_writer import WrittenFile
 
 
 class Engine:
@@ -86,13 +92,20 @@ class Engine:
     process_cognitive_access: ProcessCognitiveAccess | None = None,
     rule_capability: RuleCapability | None = None,
     rule_cognitive_access: RuleCognitiveAccess | None = None,
+    task_capability: TaskCapability | None = None,
+    task_cognitive_access: TaskCognitiveAccess | None = None,
     default_actor_id: str | None = None,
     default_actor_type: str | None = None,
     semantic_memory: SemanticMemory | None = None,
+    episode_memory: EpisodeMemory | None = None,
+    conversation_provider: ConversationProvider | None = None,
+    conversation_memory: ConversationMemory | None = None,
 ) -> None:
 
         self._runtime = runtime
         self._intent_provider = intent_provider
+        self._conversation_provider = conversation_provider
+        self._conversation_memory = conversation_memory or ConversationMemory()
         self._assistant_context = (
             assistant_context
             if assistant_context is not None
@@ -105,6 +118,8 @@ class Engine:
         self._process_cognitive_access = process_cognitive_access
         self._rule_capability = rule_capability
         self._rule_cognitive_access = rule_cognitive_access
+        self._task_capability = task_capability
+        self._task_cognitive_access = task_cognitive_access
         self._default_actor_id = default_actor_id
         self._default_actor_type = default_actor_type
         self._objective_factory = ObjectiveFactory()
@@ -121,8 +136,10 @@ class Engine:
         # ---------------------------------------------------------
         #
 
-        self._episode_memory = EpisodeMemory(
-            self._memory
+        self._episode_memory = (
+            episode_memory
+            if episode_memory is not None
+            else EpisodeMemory(self._memory)
         )
 
         #
@@ -227,6 +244,10 @@ class Engine:
         return self._memory
 
     @property
+    def episode_memory(self) -> EpisodeMemory:
+        return self._episode_memory
+
+    @property
     def semantic_memory(self) -> SemanticMemory:
         """
         Expone la memoria semántica de NEXUS.
@@ -329,6 +350,14 @@ class Engine:
             )
 
         self._assistant_context = context
+
+    @property
+    def task_capability(self) -> TaskCapability | None:
+        return self._task_capability
+
+    @property
+    def task_cognitive_access(self) -> TaskCognitiveAccess | None:
+        return self._task_cognitive_access
 
     @property
     def process_capability(self) -> ProcessCapability | None:
@@ -541,6 +570,11 @@ class Engine:
             metadata={"action": intent.action, "original_text": original_text, "response": message},
         )
 
+    @property
+    def runtime(self) -> Runtime:
+        """Runtime coordinator exposed for diagnostics and local API history."""
+        return self._runtime
+
     async def execute(
         self,
         text: str,
@@ -564,6 +598,7 @@ class Engine:
                 "text": text,
             },
         )
+        self._conversation_memory.add("user", text)
 
         self._presence_events.emit_state(
         "listening",
@@ -695,6 +730,78 @@ class Engine:
             )
             return semantic_memory_result
 
+        # Las consultas sobre la identidad y las capacidades de NEXUS
+        # son respuestas conversacionales. No requieren seleccionar ni
+        # ejecutar una herramienta, ni deben pasar por el DecisionEngine.
+        if intent.action == "system.about_nexus":
+            conversation_kind = intent.parameters.get("conversation_kind", "about")
+            if conversation_kind == "greeting":
+                message = "¡Hola! Soy NEXUS. Estoy acá y listo para ayudarte. ¿Qué necesitás?"
+            elif conversation_kind == "status":
+                message = (
+                    "Sí, estoy operativo. El runtime de NEXUS está respondiendo "
+                    "y puedo atender tus solicitudes. Decime qué necesitás hacer."
+                )
+            else:
+                message = (
+                    "Soy NEXUS, un asistente local que coordina un runtime "
+                    "cognitivo. Puedo interpretar tus solicitudes, ayudarte "
+                    "a consultar y gestionar tareas, procesos, reglas y "
+                    "documentos, recuperar información de memoria y ejecutar "
+                    "acciones locales cuando las herramientas y los permisos "
+                    "correspondientes están disponibles. También puedo mostrar "
+                    "en la consola cómo avanza cada ciclo de trabajo. Mis "
+                    "capacidades concretas dependen de los módulos habilitados "
+                    "en este equipo; las acciones sensibles siguen sujetas a "
+                    "los controles de autorización de NEXUS."
+                )
+            result = ExecutionResult(
+                success=True,
+                message=message,
+                output={
+                    "kind": "about_nexus",
+                    "response": message,
+                },
+                metadata={
+                    "action": intent.action,
+                    "original_text": text,
+                    "response": message,
+                    "requires_execution": False,
+                    "timings": {
+                        **timings,
+                        "total": time.perf_counter() - total_started_at,
+                    },
+                },
+            )
+            self._memory.add(
+                "decision",
+                {
+                    "decision_id": "conversation-about-nexus",
+                    "selected_action": intent.action,
+                    "confidence": intent.confidence,
+                    "reason": "Conversational capability description; no system action required.",
+                    "requires_execution": False,
+                    "alternatives": [],
+                    "metadata": {"kind": "conversation"},
+                },
+            )
+            self._conversation_memory.add("assistant", message, {"provider": "deterministic"})
+            self._memory.add(
+                "execution_result",
+                {
+                    "success": True,
+                    "message": message,
+                    "output": result.output,
+                    "metadata": result.metadata,
+                },
+            )
+            self._presence_events.emit_state(
+                "completed",
+                message=message,
+                data={"action": intent.action, "kind": "conversation"},
+            )
+            return result
+
         #
         # ---------------------------------------------------------
         # 5. DECISION
@@ -740,6 +847,78 @@ class Engine:
                     assistant_context=self._assistant_context,
                 )
             )
+
+            if cognitive_capability.capability == "documents" and cognitive_capability.operation == "write_file":
+                if not isinstance(cognitive_capability_result, WrittenFile):
+                    raise TypeError("documents.write_file did not return a verified WrittenFile.")
+                written = cognitive_capability_result
+                message = f"Documento creado y verificado: {written.path} ({written.size_bytes} bytes)."
+                result = ExecutionResult(
+                    success=True, message=message,
+                    output={"kind": "document", "operation": "written", "path": written.path, "name": written.name, "size_bytes": written.size_bytes, "verified": True},
+                    metadata={"action": "documents.write_file", "verified_persisted": True},
+                )
+                self._conversation_memory.add("assistant", message, {"action": "documents.write_file", "verified_persisted": True})
+                self._memory.add("execution_result", {"success": True, "message": message, "output": result.output})
+                self._presence_events.emit_state("completed", message=message, data={"action": "documents.write_file", "success": True})
+                return result
+
+            if cognitive_capability.capability == "tasks" and cognitive_capability.operation == "create":
+                if not isinstance(cognitive_capability_result, Task):
+                    raise TypeError("tasks.create did not return a persisted Task.")
+                created = cognitive_capability_result
+                message = f"Tarea creada y guardada: {created.title}. Prioridad: {created.priority}. Vencimiento: {created.due_at.isoformat() if created.due_at else 'sin fecha'}. ID: {created.id}."
+                result = ExecutionResult(
+                    success=True,
+                    message=message,
+                    output={"kind": "task", "operation": "created", "task": {
+                        "id": created.id, "title": created.title, "description": created.description,
+                        "status": created.status.value, "priority": created.priority,
+                        "created_at": created.created_at.isoformat(), "due_at": created.due_at.isoformat() if created.due_at else None,
+                    }},
+                    metadata={"action": "tasks.create", "verified_persisted": True},
+                )
+                self._conversation_memory.add("assistant", message, {"action": "tasks.create", "verified_persisted": True})
+                self._memory.add("execution_result", {"success": True, "message": message, "output": result.output})
+                self._presence_events.emit_state("completed", message=message, data={"action": "tasks.create", "success": True})
+                return result
+
+            if cognitive_capability.capability == "tasks" and cognitive_capability.operation == "get":
+                task = cognitive_capability_result
+                if task is None:
+                    message = "No encontré una tarea guardada con ese ID en el almacenamiento de NEXUS."
+                    result = ExecutionResult(success=True, message=message,
+                        output={"kind": "task", "operation": "get", "found": False},
+                        metadata={"action": "tasks.get", "verified_from_store": True})
+                else:
+                    message = (f"Tarea encontrada en el almacenamiento: {task.title}. "
+                        f"Prioridad: {task.priority}. Estado: {task.status.value}. "
+                        f"Vencimiento: {task.due_at.isoformat() if task.due_at else 'sin fecha'}. ID: {task.id}.")
+                    result = ExecutionResult(success=True, message=message,
+                        output={"kind": "task", "operation": "get", "found": True,
+                            "task": {"id": task.id, "title": task.title, "priority": task.priority,
+                                "status": task.status.value, "due_at": task.due_at.isoformat() if task.due_at else None}},
+                        metadata={"action": "tasks.get", "verified_from_store": True})
+                self._conversation_memory.add("assistant", message, {"action": "tasks.get", "verified_from_store": True})
+                return result
+
+            if cognitive_capability.capability == "tasks" and cognitive_capability.operation == "list":
+                tasks = cognitive_capability_result
+                if not isinstance(tasks, tuple):
+                    raise TypeError("tasks.list must return a tuple of persisted tasks")
+                pending = [t for t in tasks if t.status.value in ("pending", "in_progress")]
+                if pending:
+                    message = "Tareas pendientes guardadas:\n" + "\n".join(
+                        f"- {t.title} | prioridad: {t.priority} | vencimiento: {t.due_at.isoformat() if t.due_at else 'sin fecha'} | ID: {t.id}"
+                        for t in pending
+                    )
+                else:
+                    message = "No hay tareas pendientes guardadas."
+                result = ExecutionResult(success=True, message=message,
+                    output={"kind":"tasks", "operation":"list", "tasks":[{"id":t.id,"title":t.title,"priority":t.priority,"status":t.status.value} for t in pending]},
+                    metadata={"action":"tasks.list", "verified_from_store":True})
+                self._conversation_memory.add("assistant", message, {"action":"tasks.list", "verified_from_store":True})
+                return result
 
             self._memory.add(
                 "cognitive_capability_result",
@@ -808,98 +987,107 @@ class Engine:
 
 
         if intent.action == "system.unknown":
-
-            normalized_text = re.sub(
-                r"[¿?¡!.,;:]+",
-                "",
-                text.lower().strip(),
+            # No permitir que el modelo conversacional afirme haber realizado
+            # acciones operativas para las que no existe una capability.
+            operational_request = re.search(
+                r"\b(cre[aá]r?|gener[aá]r?|guard[aá]r?|escrib[ií]r?|"
+                r"envi[aá]r?|mand[aá]r?|public[aá]r?|compr[aá]r?|"
+                r"reserv[aá]r?|elimin[aá]r?|borr[aá]r?|instal[aá]r?|"
+                r"ejecut[aá]r?|abr[ií]r?|descarg[aá]r?)\b",
+                text, re.IGNORECASE,
             )
-
-            greetings = {
-                "hola",
-                "hola nexus",
-                "buenas",
-                "buen día",
-                "buen dia",
-                "buenos días",
-                "buenos dias",
-                "buenas tardes",
-                "buenas noches",
-                "hey",
-                "qué tal",
-                "que tal",
-            }
-
-            is_greeting = normalized_text in greetings
-
-            if is_greeting:
+            if operational_request:
                 message = (
-                    "¡Hola! Soy NEXUS. "
-                    "¿En qué puedo ayudarte?"
+                    "No puedo ejecutar esa operación porque no tengo una herramienta "
+                    "habilitada para realizarla. No hice ningún cambio ni guardé nada."
                 )
-            else:
-                message = (
-                    "NEXUS no pudo determinar "
-                    "qué acción realizar."
+                result = ExecutionResult(
+                    success=False, message=message,
+                    output={"kind": "unsupported_operation", "executed": False},
+                    metadata={"action": "system.unsupported_operation", "original_text": text, "tools_enabled": False},
                 )
-
-            result = ExecutionResult(
-                success=is_greeting,
-                message=message,
-                output={},
-                metadata={
-                    "action": intent.action,
-                    "original_text": text,
-                    "decision": {
-                        "decision_id": decision.decision_id,
-                        "selected_action": decision.selected_action,
-                        "confidence": decision.confidence,
-                        "reason": decision.reason,
-                        "requires_execution": decision.requires_execution,
-                    },
-                    "timings": {
-                        **timings,
-                        "total": (
-                            time.perf_counter()
-                            - total_started_at
-                        ),
-                    },
-                },
-            )
-
-            result.metadata = {
-    **result.metadata,
-    "response": (
-        message
-        if is_greeting
-        else self._response_formatter.format(result)
-    ),
-}
-
-            self._memory.add(
-                "execution_result",
-                {
-                    "success": result.success,
-                    "message": result.message,
-                    "output": result.output,
-                    "metadata": result.metadata,
-                },
-            )
+                self._conversation_memory.add("assistant", message, {"action": "system.unsupported_operation", "executed": False})
+                self._memory.add("execution_result", {"success": False, "message": message, "output": result.output})
+                self._presence_events.emit_state("idle", message=message, data={"action": "system.unsupported_operation", "success": False})
+                return result
 
             self._presence_events.emit_state(
-                "ready" if is_greeting else "failed",
-                message=message,
-                data={"action": intent.action},
+                "conversing",
+                message="NEXUS está preparando una respuesta conversacional.",
+                data={"action": "conversation", "tools_enabled": False},
             )
+            history = self._conversation_memory.recent(limit=12)
+            try:
+                if self._conversation_provider is None:
+                    raise RuntimeError("El proveedor conversacional no está configurado.")
+                self._presence_events.emit_state(
+                    "responding",
+                    message="NEXUS está generando una respuesta.",
+                    data={"provider": "ollama", "tools_enabled": False},
+                )
+                message = await self._conversation_provider.respond(
+                    text=text,
+                    context=memory_context,
+                    history=history[:-1],
+                )
+                success = True
+                provider_status = "ollama"
+            except Exception as exc:
+                # No se ejecuta ninguna herramienta como fallback conversacional.
+                provider_error = f"{type(exc).__name__}: {str(exc)}"[:900]
+                message = (
+                    "No pude generar la respuesta conversacional. "
+                    f"Detalle: {provider_error} "
+                    "No ejecuté ninguna acción."
+                )
+                success = False
+                provider_status = "unavailable"
+                self._presence_events.emit_state(
+                    "error",
+                    message="El proveedor conversacional no está disponible.",
+                    data={"provider": "ollama", "error": provider_error},
+                )
 
+            self._conversation_memory.add("assistant", message, {"provider": provider_status})
+            result = ExecutionResult(
+                success=success,
+                message=message,
+                output={"kind": "conversation", "response": message},
+                metadata={
+                    "action": "conversation.respond",
+                    "original_text": text,
+                    "provider": provider_status,
+                    "requires_execution": False,
+                    "tools_enabled": False,
+                    "provider_error": provider_error if not success else None,
+                    "timings": {**timings, "total": time.perf_counter() - total_started_at},
+                },
+            )
+            self._memory.add("decision", {
+                "decision_id": "conversation-no-tools",
+                "selected_action": "conversation.respond",
+                "confidence": 1.0,
+                "reason": "Unknown operational intent routed to isolated conversation provider.",
+                "requires_execution": False,
+                "alternatives": [],
+                "metadata": {"kind": "conversation", "tools_enabled": False},
+            })
+            self._memory.add("execution_result", {
+                "success": success, "message": message,
+                "output": result.output, "metadata": result.metadata,
+            })
+            self._presence_events.emit_state(
+                "completed" if success else "idle",
+                message=message,
+                data={"action": "conversation.respond", "success": success},
+            )
             return result
-
 
         # Las consultas cognitivas de Rules y Processes ya fueron
         # resueltas por sus capabilities. No deben volver a Runtime.
         if (
             cognitive_capability is not None
-            and cognitive_capability.capability in {"rules", "processes"}
+            and cognitive_capability.capability in {"rules", "processes", "tasks"}
             and cognitive_capability.operation == "find_relevant"
             and (
                 decision.is_executable
@@ -927,14 +1115,18 @@ class Engine:
                 elif item_status is not None:
                     item_status = str(item_status)
 
-                item_items.append(
-                    {
-                        "id": getattr(item, "id", None),
-                        "name": getattr(item, "name", None),
-                        "description": getattr(item, "description", None),
-                        "status": item_status,
-                    }
-                )
+                item_data = {
+                    "id": getattr(item, "id", None),
+                    "description": getattr(item, "description", None),
+                    "status": item_status,
+                }
+                item_name = getattr(item, "name", None)
+                item_title = getattr(item, "title", None)
+                if item_name is not None:
+                    item_data["name"] = item_name
+                if item_title is not None:
+                    item_data["title"] = item_title
+                item_items.append(item_data)
 
             result = ExecutionResult(
                 success=True,
@@ -1243,6 +1435,7 @@ class Engine:
         execution_context = ExecutionContext(
             objective=objective,
             plan=plan,
+            request_text=text,
             actor_id=actor_id,
             actor_type=actor_type,
         )
@@ -1534,5 +1727,11 @@ class Engine:
                     ),
                 },
             )
+
+        self._conversation_memory.add(
+            "assistant",
+            result.message,
+            {"provider": "runtime", "action": intent.action, "success": result.success},
+        )
 
         return result

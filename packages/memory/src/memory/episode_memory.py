@@ -1,5 +1,10 @@
+
 from __future__ import annotations
 
+import json
+import sqlite3
+import threading
+from pathlib import Path
 from typing import Any
 
 from memory.episode import Episode
@@ -7,14 +12,12 @@ from memory.working_memory import WorkingMemory
 
 
 class EpisodeMemory:
-    """
-    Capa de memoria episódica de NEXUS.
+    """Episodic memory with optional SQLite persistence.
 
-    Utiliza WorkingMemory como almacenamiento subyacente.
-
-    No interpreta intenciones.
-    No ejecuta acciones.
-    No genera lenguaje natural.
+    WorkingMemory remains the short-lived session buffer. When ``db_path`` is
+    supplied, verified episodes are also written to a durable SQLite table so
+    they survive application restarts. The in-memory mode is retained for
+    isolated tests and lightweight callers.
     """
 
     _ENTRY_TYPE = "episode"
@@ -22,134 +25,173 @@ class EpisodeMemory:
     def __init__(
         self,
         memory: WorkingMemory,
+        db_path: str | Path | None = None,
     ) -> None:
-
         self._memory = memory
+        self._lock = threading.RLock()
+        self._connection: sqlite3.Connection | None = None
+        self._is_durable = db_path is not None and str(db_path) != ":memory:"
 
-    def add(
-        self,
-        episode: Episode,
-    ) -> Episode:
-        """
-        Registra un episodio en WorkingMemory.
-        """
+        if self._is_durable:
+            path = Path(db_path).expanduser()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            connection_path = str(path)
+        else:
+            connection_path = ":memory:" if db_path is not None else None
+
+        if connection_path is not None:
+            self._connection = sqlite3.connect(
+                connection_path,
+                timeout=10.0,
+                check_same_thread=False,
+            )
+            self._connection.row_factory = sqlite3.Row
+
+            if connection_path != ":memory:":
+                self._connection.execute("PRAGMA journal_mode=WAL")
+
+            self._connection.execute(
+                """CREATE TABLE IF NOT EXISTS episodic_memory (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    success INTEGER NOT NULL,
+                    payload TEXT NOT NULL
+                )"""
+            )
+
+            self._connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_episodic_action "
+                "ON episodic_memory(action, sequence DESC)"
+            )
+            self._connection.commit()
+
+    def add(self, episode: Episode) -> Episode:
+        """Persist an episode and add it to the current session buffer."""
+        if self._connection is not None:
+            payload = json.dumps(
+                episode.model_dump(mode="json"),
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+
+            with self._lock, self._connection:
+                self._connection.execute(
+                    "INSERT INTO episodic_memory"
+                    "(timestamp, action, success, payload) "
+                    "VALUES (?, ?, ?, ?)",
+                    (
+                        episode.timestamp.isoformat(),
+                        episode.action,
+                        int(episode.success),
+                        payload,
+                    ),
+                )
 
         self._memory.add(
             self._ENTRY_TYPE,
-            episode.model_dump(),
+            episode.model_dump(mode="json"),
         )
 
         return episode
 
-    def recent(
-        self,
-        limit: int = 10,
-    ) -> list[Episode]:
-        """
-        Devuelve los episodios más recientes.
-        """
-
+    def recent(self, limit: int = 10) -> list[Episode]:
+        """Return recent episodes in chronological order (oldest first)."""
         if limit <= 0:
             return []
 
-        entries = self._memory.find(
-            self._ENTRY_TYPE
-        )
+        if self._connection is not None:
+            with self._lock:
+                rows = self._connection.execute(
+                    "SELECT payload FROM episodic_memory "
+                    "ORDER BY sequence DESC LIMIT ?",
+                    (int(limit),),
+                ).fetchall()
 
-        entries = entries[-limit:]
+            return [
+                Episode.model_validate(json.loads(row["payload"]))
+                for row in reversed(rows)
+            ]
+
+        entries = self._memory.find(self._ENTRY_TYPE)[-limit:]
 
         return [
-            Episode.model_validate(
-                entry.data
-            )
+            Episode.model_validate(entry.data)
             for entry in entries
         ]
 
     def last(self) -> Episode | None:
-        """
-        Devuelve el último episodio registrado.
-        """
-
-        episodes = self.recent(
-            limit=1
-        )
-
-        if not episodes:
-            return None
-
-        return episodes[0]
+        episodes = self.recent(limit=1)
+        return episodes[0] if episodes else None
 
     def previous(self) -> Episode | None:
-        """
-        Devuelve el episodio anterior al último
-        episodio registrado.
+        if self._connection is not None:
+            with self._lock:
+                row = self._connection.execute(
+                    "SELECT payload FROM episodic_memory "
+                    "ORDER BY sequence DESC LIMIT 1 OFFSET 1"
+                ).fetchone()
 
-        Si existe solamente un episodio, devuelve None.
-        """
+            return (
+                Episode.model_validate(json.loads(row["payload"]))
+                if row
+                else None
+            )
 
-        entries = self._memory.find(
-            self._ENTRY_TYPE
-        )
+        entries = self._memory.find(self._ENTRY_TYPE)
 
         if len(entries) < 2:
             return None
 
-        entry = entries[-2]
-
-        return Episode.model_validate(
-            entry.data
-        )
+        return Episode.model_validate(entries[-2].data)
 
     def find_by_action(
         self,
         action: str,
         limit: int = 1,
     ) -> list[Episode]:
-        """
-        Busca episodios exitosos de una acción concreta.
-
-        Los resultados se devuelven desde el más reciente
-        hacia atrás.
-
-        Esta capa solamente consulta memoria. No interpreta
-        la consulta del usuario.
-        """
-
-        if not action or limit <= 0:
-            return []
-
-        normalized_action = action.strip()
-
-        if not normalized_action:
-            return []
-
-        entries = self._memory.find(
-            self._ENTRY_TYPE
+        """Find successful episodes for an action, newest first."""
+        normalized_action = (
+            action.strip()
+            if isinstance(action, str)
+            else ""
         )
+
+        if not normalized_action or limit <= 0:
+            return []
+
+        if self._connection is not None:
+            with self._lock:
+                rows = self._connection.execute(
+                    """SELECT payload FROM episodic_memory
+                       WHERE action=? AND success=1
+                       ORDER BY sequence DESC LIMIT ?""",
+                    (normalized_action, int(limit)),
+                ).fetchall()
+
+            return [
+                Episode.model_validate(json.loads(row["payload"]))
+                for row in rows
+            ]
 
         matches: list[Episode] = []
 
-        for entry in reversed(entries):
-
+        for entry in reversed(
+            self._memory.find(self._ENTRY_TYPE)
+        ):
             try:
-                episode = Episode.model_validate(
-                    entry.data
-                )
+                episode = Episode.model_validate(entry.data)
             except Exception:
                 continue
 
-            if not episode.success:
-                continue
+            if (
+                episode.success
+                and episode.action == normalized_action
+            ):
+                matches.append(episode)
 
-            if episode.action != normalized_action:
-                continue
-
-            matches.append(
-                episode
-            )
-
-            if len(matches) >= limit:
-                break
+                if len(matches) >= limit:
+                    break
 
         return matches
 
@@ -157,84 +199,54 @@ class EpisodeMemory:
         self,
         action: str,
     ) -> Episode | None:
-        """
-        Devuelve el episodio exitoso más reciente
-        correspondiente a una acción.
-        """
-
-        matches = self.find_by_action(
-            action,
-            limit=1,
-        )
-
-        if not matches:
-            return None
-
-        return matches[0]
+        matches = self.find_by_action(action, limit=1)
+        return matches[0] if matches else None
 
     def find_parameter(
         self,
         action: str,
         parameter: str,
     ) -> Any | None:
-        """
-        Busca un parámetro dentro del episodio exitoso
-        más reciente de una acción.
-
-        Devuelve None si el episodio o el parámetro
-        no existen.
-        """
-
         if not parameter:
             return None
 
-        episode = self.find_latest_by_action(
-            action
-        )
+        episode = self.find_latest_by_action(action)
 
-        if episode is None:
-            return None
-
-        parameters = episode.parameters
-
-        if not isinstance(
-            parameters,
-            dict,
+        if (
+            episode is None
+            or not isinstance(episode.parameters, dict)
         ):
             return None
 
-        return parameters.get(
-            parameter
-        )
+        return episode.parameters.get(parameter)
 
     def count(self) -> int:
-        """
-        Devuelve la cantidad de episodios registrados.
-        """
+        if self._connection is not None:
+            with self._lock:
+                row = self._connection.execute(
+                    "SELECT COUNT(*) AS total "
+                    "FROM episodic_memory"
+                ).fetchone()
 
-        return len(
-            self._memory.find(
-                self._ENTRY_TYPE
-            )
-        )
+            return int(row["total"])
+
+        return len(self._memory.find(self._ENTRY_TYPE))
 
     def clear(self) -> None:
-        """
-        Elimina todos los episodios.
-
-        No limpia el resto de WorkingMemory.
-        """
-
-        entries = self._memory.find(
-            self._ENTRY_TYPE
-        )
-
-        if not entries:
-            return
+        """Clear episodic records only; leave other working-memory entries intact."""
+        if self._connection is not None:
+            with self._lock, self._connection:
+                self._connection.execute(
+                    "DELETE FROM episodic_memory"
+                )
+                self._connection.execute(
+                    "DELETE FROM sqlite_sequence "
+                    "WHERE name='episodic_memory'"
+                )
 
         episode_ids = {
             entry.id
-            for entry in entries
+            for entry in self._memory.find(self._ENTRY_TYPE)
         }
 
         self._memory._entries = [
@@ -242,3 +254,13 @@ class EpisodeMemory:
             for entry in self._memory.all()
             if entry.id not in episode_ids
         ]
+
+    @property
+    def is_persistent(self) -> bool:
+        return self._is_durable
+
+    def close(self) -> None:
+        if self._connection is not None:
+            with self._lock:
+                self._connection.close()
+                self._connection = None

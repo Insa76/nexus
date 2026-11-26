@@ -1,0 +1,768 @@
+===== FUNCIONES FRONTEND =====
+
+  apps\console\src\App.tsx:4:import "./index.css";
+  apps\console\src\App.tsx:5:import AssistantLayer from "./AssistantLayer";
+  apps\console\src\App.tsx:6:
+  apps\console\src\App.tsx:7:import { presenceAdapter } from "./presence/adapter";
+  apps\console\src\App.tsx:8:import {
+  apps\console\src\App.tsx:9:  loadLearningCandidates,
+  apps\console\src\App.tsx:10:  removeLearningCandidate,
+  apps\console\src\App.tsx:11:  saveLearningCandidate,
+  apps\console\src\App.tsx:12:  updateLearningCandidate,
+  apps\console\src\App.tsx:13:} from "./presence/learningCandidates";
+  apps\console\src\App.tsx:14:
+  apps\console\src\App.tsx:15:import {
+> apps\console\src\App.tsx:16:  buildCycleHistory,
+> apps\console\src\App.tsx:17:  getHistoricalCycles,
+> apps\console\src\App.tsx:18:  getCurrentCycle,
+  apps\console\src\App.tsx:19:} from "./presence/cycles";
+  apps\console\src\App.tsx:20:
+  apps\console\src\App.tsx:21:import type {
+  apps\console\src\App.tsx:22:  NexusPresenceState,
+  apps\console\src\App.tsx:23:  NexusPresenceStateModel,
+  apps\console\src\App.tsx:24:} from "./presence/types";
+  apps\console\src\App.tsx:25:
+  apps\console\src\App.tsx:26:type NavItem = {
+  apps\console\src\App.tsx:27:  id: string;
+  apps\console\src\App.tsx:28:  label: string;
+  apps\console\src\App.tsx:29:  icon: string;
+  apps\console\src\App.tsx:30:};
+  apps\console\src\App.tsx:31:
+  apps\console\src\App.tsx:32:type TimelineStatus =
+  apps\console\src\App.tsx:33:  | "done"
+  apps\console\src\App.tsx:34:  | "active"
+  apps\console\src\App.tsx:35:  | "pending"
+  apps\console\src\App.tsx:36:  | "failed";
+  apps\console\src\App.tsx:37:
+  apps\console\src\App.tsx:38:type TimelineEvent = {
+  apps\console\src\App.tsx:39:  id: string;
+  apps\console\src\App.tsx:40:  time: string;
+  apps\console\src\App.tsx:41:  label: string;
+  apps\console\src\App.tsx:42:  status: TimelineStatus;
+  apps\console\src\App.tsx:43:  state: NexusPresenceState;
+  apps\console\src\App.tsx:44:  eventType: string;
+  apps\console\src\App.tsx:45:  data?: unknown;
+  apps\console\src\App.tsx:46:  detail?: string;
+  apps\console\src\App.tsx:47:};
+  apps\console\src\App.tsx:48:
+  apps\console\src\App.tsx:49:type HistoricalReplayEvent = {
+  apps\console\src\App.tsx:50:  id: string;
+  apps\console\src\App.tsx:51:  time: string;
+  apps\console\src\App.tsx:52:  label: string;
+  apps\console\src\App.tsx:53:  eventType: string;
+  apps\console\src\App.tsx:54:  data?: unknown;
+  apps\console\src\App.tsx:55:  detail?: string;
+  apps\console\src\App.tsx:56:};
+  apps\console\src\App.tsx:57:
+  apps\console\src\App.tsx:58:type CycleComparisonRow = {
+  apps\console\src\App.tsx:59:  key: string;
+  apps\console\src\App.tsx:60:  label: string;
+  apps\console\src\App.tsx:61:  left: string;
+  apps\console\src\App.tsx:62:  right: string;
+  apps\console\src\App.tsx:63:  changed: boolean;
+  apps\console\src\App.tsx:1860:      setVoiceMessage(payload.message || "Deteniendo reconocimiento de voz...");
+  apps\console\src\App.tsx:1861:    } catch (error) {
+  apps\console\src\App.tsx:1862:      setVoiceMessage(error instanceof Error ? error.message : "No se pudo detener el micrófono.");
+  apps\console\src\App.tsx:1863:    }
+  apps\console\src\App.tsx:1864:  }
+  apps\console\src\App.tsx:1865:
+  apps\console\src\App.tsx:1866:  useEffect(() => {
+  apps\console\src\App.tsx:1867:    return presenceAdapter.subscribe(setPresence);
+  apps\console\src\App.tsx:1868:  }, []);
+  apps\console\src\App.tsx:1869:
+  apps\console\src\App.tsx:1870:  const timeline = buildTimeline(presence);
+  apps\console\src\App.tsx:1871:
+> apps\console\src\App.tsx:1872:  const cycleHistory = buildCycleHistory(presence);
+> apps\console\src\App.tsx:1873:  const historicalCycles = getHistoricalCycles(presence);
+> apps\console\src\App.tsx:1874:  const currentCycle = getCurrentCycle(presence);
+  apps\console\src\App.tsx:1875:
+  apps\console\src\App.tsx:1876:  // Keep user selections when they remain valid; otherwise derive safe defaults.
+  apps\console\src\App.tsx:1877:  // This avoids synchronizing derived selection state through an effect.
+  apps\console\src\App.tsx:1878:  const comparisonLeftCycleIdInView =
+  apps\console\src\App.tsx:1879:    historicalCycles.length < 2
+  apps\console\src\App.tsx:1880:      ? null
+  apps\console\src\App.tsx:1881:      : historicalCycles.some((cycle) => cycle.id === comparisonLeftCycleId)
+  apps\console\src\App.tsx:1882:        ? comparisonLeftCycleId
+  apps\console\src\App.tsx:1883:        : historicalCycles[1]?.id ?? null;
+  apps\console\src\App.tsx:1884:
+  apps\console\src\App.tsx:1885:  const comparisonRightCycleIdInView =
+  apps\console\src\App.tsx:1886:    historicalCycles.length < 2
+  apps\console\src\App.tsx:1887:      ? null
+  apps\console\src\App.tsx:1888:      : historicalCycles.some((cycle) => cycle.id === comparisonRightCycleId)
+  apps\console\src\App.tsx:1889:        ? comparisonRightCycleId
+  apps\console\src\App.tsx:1890:        : historicalCycles[0]?.id ?? null;
+  apps\console\src\App.tsx:1891:
+  apps\console\src\App.tsx:1892:  const comparisonLeftCycle =
+  apps\console\src\App.tsx:1893:    historicalCycles.find(
+  apps\console\src\App.tsx:1894:      (cycle) => cycle.id === comparisonLeftCycleIdInView,
+  apps\console\src\App.tsx:1895:    ) ?? null;
+  apps\console\src\App.tsx:1896:
+  apps\console\src\App.tsx:1897:  const comparisonRightCycle =
+  apps\console\src\App.tsx:1898:    historicalCycles.find(
+  apps\console\src\App.tsx:1899:      (cycle) => cycle.id === comparisonRightCycleIdInView,
+  apps\console\src\App.tsx:1900:    ) ?? null;
+  apps\console\src\App.tsx:1901:
+  apps\console\src\App.tsx:1902:  const cycleComparisonRows =
+  apps\console\src\App.tsx:1903:    buildCycleComparisonRows(
+  apps\console\src\App.tsx:1904:      comparisonLeftCycle,
+  apps\console\src\App.tsx:1905:      comparisonRightCycle,
+  apps\console\src\App.tsx:1906:    );
+  apps\console\src\App.tsx:1907:
+  apps\console\src\App.tsx:1908:  const comparisonChangedCount =
+  apps\console\src\App.tsx:1909:    cycleComparisonRows.filter((row) => row.changed).length;
+  apps\console\src\App.tsx:1910:
+  apps\console\src\App.tsx:1911:  const cycleInsights = buildCycleInsights(
+  apps\console\src\App.tsx:1912:    comparisonLeftCycle,
+  apps\console\src\App.tsx:1913:    comparisonRightCycle,
+  apps\console\src\App.tsx:1914:  );
+  apps\console\src\App.tsx:1915:
+  apps\console\src\App.tsx:1916:  const selectedInsightIdInView = cycleInsights.some(
+  apps\console\src\App.tsx:1917:    (insight) => insight.id === selectedInsightId,
+  apps\console\src\App.tsx:1918:  ) ? selectedInsightId : null;
+  apps\console\src\App.tsx:1919:
+  apps\console\src\App.tsx:2866:                      NEXT →
+  apps\console\src\App.tsx:2867:                    </button>
+  apps\console\src\App.tsx:2868:                  </div>
+  apps\console\src\App.tsx:2869:                </div>
+  apps\console\src\App.tsx:2870:              )}
+  apps\console\src\App.tsx:2871:            </section>
+  apps\console\src\App.tsx:2872:
+  apps\console\src\App.tsx:2873:            <section className="panel cycle-history-panel">
+  apps\console\src\App.tsx:2874:              <div className="panel-header">
+  apps\console\src\App.tsx:2875:                <span>COGNITIVE CYCLES</span>
+  apps\console\src\App.tsx:2876:
+  apps\console\src\App.tsx:2877:                <span className="panel-indicator">
+> apps\console\src\App.tsx:2878:                  {cycleHistory.length} CYCLES
+  apps\console\src\App.tsx:2879:                </span>
+  apps\console\src\App.tsx:2880:              </div>
+  apps\console\src\App.tsx:2881:
+  apps\console\src\App.tsx:2882:              <div className="cycle-history-layout">
+  apps\console\src\App.tsx:2883:                <div className="cycle-history-list">
+  apps\console\src\App.tsx:2884:                  <div className="cycle-history-current">
+  apps\console\src\App.tsx:2885:                    <span className="cycle-history-marker">●</span>
+  apps\console\src\App.tsx:2886:
+  apps\console\src\App.tsx:2887:                    <div className="cycle-history-summary">
+  apps\console\src\App.tsx:2888:                      <span className="cycle-history-label">CURRENT</span>
+  apps\console\src\App.tsx:2889:                      <strong>
+  apps\console\src\App.tsx:2890:                        {getCycleRequestText(currentCycle)}
+  apps\console\src\App.tsx:2891:                      </strong>
+  apps\console\src\App.tsx:2892:                      <small>
+  apps\console\src\App.tsx:2893:                        {currentCycle?.eventCount ?? timeline.length} EVENTS · {
+  apps\console\src\App.tsx:2894:                          currentCycle?.status.toUpperCase() ??
+  apps\console\src\App.tsx:2895:                          presence.state.toUpperCase()
+  apps\console\src\App.tsx:2896:                        } · {formatTime(currentCycle?.startedAt)}
+  apps\console\src\App.tsx:2897:                      </small>
+  apps\console\src\App.tsx:2898:                    </div>
+  apps\console\src\App.tsx:2899:                  </div>
+  apps\console\src\App.tsx:2900:
+  apps\console\src\App.tsx:2901:                  {historicalCycles.length === 0 ? (
+  apps\console\src\App.tsx:2902:                    <div className="cycle-history-empty">
+  apps\console\src\App.tsx:2903:                      No previous cognitive cycles.
+  apps\console\src\App.tsx:2904:                    </div>
+  apps\console\src\App.tsx:2905:                  ) : (
+  apps\console\src\App.tsx:2906:                    historicalCycles
+  apps\console\src\App.tsx:2907:                      .slice()
+  apps\console\src\App.tsx:2908:                      .reverse()
+  apps\console\src\App.tsx:2909:                      .map((cycle) => {
+  apps\console\src\App.tsx:2910:                        const isSelected =
+  apps\console\src\App.tsx:2911:                          selectedHistoryCycleId === cycle.id;
+  apps\console\src\App.tsx:2912:
+  apps\console\src\App.tsx:2913:                        return (
+  apps\console\src\App.tsx:2914:                          <button
+  apps\console\src\App.tsx:2915:                            key={cycle.id}
+  apps\console\src\App.tsx:2916:                            type="button"
+  apps\console\src\App.tsx:2917:                            className={`cycle-history-item${
+  apps\console\src\App.tsx:2918:                              isSelected
+  apps\console\src\App.tsx:2919:                                ? " cycle-history-selected"
+  apps\console\src\App.tsx:2920:                                : ""
+  apps\console\src\App.tsx:2921:                            }`}
+  apps\console\src\App.tsx:2922:                            onClick={() => {
+  apps\console\src\App.tsx:2923:                              resetHistoryReplay();
+
+
+
+===== CONSTRUCTOR DE TRAZA BACKEND =====
+540:         self.send_response(200)
+541:         self.send_header("Content-Type", content_type)
+542:         self.send_header("Content-Length", str(len(content)))
+543:         self.send_header("X-Content-Type-Options", "nosniff")
+544:         self.send_header("Referrer-Policy", "no-referrer")
+545:         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:8765 http://localhost:8765 ws://127.0.0.1:5173 ws://localhost:5173; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+546:         self.end_headers()
+547:         self.wfile.write(content)
+548: 
+549:     # =========================================================
+550:     # MEMORY / TRACE HELPERS
+551:     # =========================================================
+552: 
+553:     def _entry_to_dict(
+554:         self,
+555:         entry,
+556:     ) -> dict:
+557: 
+558:         return {
+559:             "id": entry.id,
+560:             "timestamp": entry.timestamp.isoformat(),
+561:             "type": entry.type,
+562:             "data": entry.data,
+563:         }
+564: 
+565:     def _build_trace(
+566:         self,
+567:         entries: list,
+568:     ) -> dict:
+569:         """Build a complete cognitive trace from one execution cycle."""
+570: 
+571:         trace = {
+572:             "request": None,
+573:             "context": None,
+574:             "intent": None,
+575:             "decision": None,
+576:             "objective": None,
+577:             "plan": None,
+578:             "plan_final": None,
+579:             "capability": None,
+580:             "capability_result": None,
+581:             "result": None,
+582:             "verification": None,
+583:             "verification_failure": None,
+584:             "error": None,
+585:         }
+586: 
+587:         event_to_trace_key = {
+588:             "user_request": "request",
+589:             "cognitive_context": "context",
+590:             "intent": "intent",
+591:             "decision": "decision",
+592:             "objective": "objective",
+593:             "plan": "plan",
+594:             "plan_final": "plan_final",
+595:             "cognitive_capability": "capability",
+596:             "cognitive_capability_result": "capability_result",
+597:             "execution_result": "result",
+598:             "verification": "verification",
+599:             "verification_failure": "verification_failure",
+600:             "error": "error",
+601:         }
+602: 
+603:         for entry in entries:
+604:             key = event_to_trace_key.get(entry.type)
+605:             if key is not None:
+606:                 trace[key] = entry.data
+607: 
+608:         return trace
+609: 
+610:     # =========================================================
+611:     # PRESENCE EVENT STREAM (SSE)
+612:     # =========================================================
+613: 
+614:     def _send_sse_headers(self) -> None:
+615:         self.send_response(200)
+616: 
+617:         self.send_header(
+618:             "Content-Type",
+619:             "text/event-stream; charset=utf-8",
+620:         )
+621: 
+622:         self.send_header(
+623:             "Cache-Control",
+624:             "no-cache",
+625:         )
+626: 
+627:         self.send_header(
+628:             "Connection",
+629:             "keep-alive",
+630:         )
+631: 
+632:         self._write_cors_headers()
+633: 
+634:         self.end_headers()
+635: 
+636:     def _write_sse(
+637:         self,
+638:         event: str,
+639:         data: Any,
+640:     ) -> None:
+
+===== RUTAS Y ENDPOINTS RELACIONADOS =====
+
+  server.py:41:from context.models import UserProfile, OrganizationProfile, ProjectContext
+  server.py:42:from tasks.reminder_lifecycle import InvalidReminderTransition
+  server.py:43:from tasks.lifecycle import transition_task, InvalidTaskTransition
+> server.py:44:from presence.presence_service import PresenceService
+> server.py:45:from presence.presence_event import PresenceEvent
+  server.py:46:from nexus_http_security import (
+  server.py:47:    cors_origin_for,
+  server.py:48:    is_allowed_browser_origin,
+  server.py:49:    is_allowed_host,
+  server.py:50:    MAX_REQUEST_BODY_BYTES,
+  server.py:51:    ALLOWED_CORS_METHODS,
+  server.py:52:)
+  server.py:53:
+  server.py:67:# Serializamos las ejecuciones para evitar que
+  server.py:68:# dos solicitudes modifiquen la memoria simultáneamente.
+  server.py:69:engine_lock = threading.Lock()
+> server.py:70:assistant_loop: asyncio.AbstractEventLoop | None = None
+  server.py:71:http_server: ThreadingHTTPServer | None = None
+  server.py:72:
+  server.py:73:# Reconocimiento de voz local compartido por la consola web.
+  server.py:74:voice_lock = threading.RLock()
+  server.py:75:voice_process: subprocess.Popen[str] | None = None
+  server.py:76:voice_clients: set[queue.Queue[dict[str, Any]]] = set()
+> server.py:77:http_shutdown_event = threading.Event()
+  server.py:78:
+  server.py:79:# Sesiones efímeras para la consola web en navegador. El secreto permanece
+  server.py:80:# en una cookie HttpOnly y nunca se expone al JavaScript de la interfaz.
+  server.py:81:BROWSER_SESSION_COOKIE = "nexus_browser_session"
+  server.py:82:BROWSER_SESSION_TTL_SECONDS = 12 * 60 * 60
+  server.py:83:_BROWSER_SESSIONS: dict[str, float] = {}
+  server.py:84:_BROWSER_SESSIONS_LOCK = threading.RLock()
+  server.py:85:
+  server.py:86:
+> server.py:87:def publish_voice_event(event: dict[str, Any]) -> None:
+> server.py:88:    """Distribuye eventos del reconocedor a los clientes SSE conectados."""
+  server.py:89:    with voice_lock:
+  server.py:90:        for client in list(voice_clients):
+  server.py:91:            try:
+> server.py:92:                client.put_nowait(event)
+  server.py:93:            except queue.Full:
+  server.py:94:                try:
+  server.py:95:                    client.get_nowait()
+> server.py:96:                    client.put_nowait(event)
+  server.py:97:                except (queue.Empty, queue.Full):
+  server.py:98:                    pass
+  server.py:99:
+  server.py:100:
+  server.py:101:def read_voice_stdout(process: subprocess.Popen[str]) -> None:
+> server.py:102:    """Lee eventos JSON emitidos por electron/voice_listener.py."""
+  server.py:103:    global voice_process
+  server.py:104:    try:
+  server.py:105:        if process.stdout is not None:
+  server.py:106:            for raw_line in process.stdout:
+  server.py:107:                line = raw_line.strip()
+  server.py:108:                if not line:
+  server.py:109:                    continue
+  server.py:110:                try:
+> server.py:111:                    event = json.loads(line)
+  server.py:112:                except json.JSONDecodeError:
+  server.py:113:                    print(f"[NEXUS VOICE] Salida no JSON: {line[:300]}")
+  server.py:114:                    continue
+> server.py:115:                if isinstance(event, dict):
+> server.py:116:                    publish_voice_event(event)
+  server.py:117:    except Exception as exc:
+> server.py:118:        publish_voice_event({"type": "error", "message": f"Error leyendo el reconocimiento de voz: {exc}"})
+  server.py:119:    finally:
+  server.py:120:        return_code = process.wait()
+  server.py:121:        with voice_lock:
+  server.py:122:            if voice_process is process:
+  server.py:123:                voice_process = None
+> server.py:124:        publish_voice_event({
+  server.py:125:            "type": "stopped",
+  server.py:126:            "message": "Reconocimiento de voz detenido." if return_code == 0 else f"El proceso de voz finalizó con código {return_code}.",
+  server.py:127:        })
+  server.py:128:
+  server.py:129:
+  server.py:130:def read_voice_stderr(process: subprocess.Popen[str]) -> None:
+  server.py:131:    if process.stderr is None:
+  server.py:132:        return
+  server.py:168:            return False, f"No se pudo iniciar el reconocimiento de voz: {exc}"
+  server.py:169:
+  server.py:170:        voice_process = process
+> server.py:171:        publish_voice_event({"type": "status", "state": "starting", "message": "Iniciando reconocimiento de voz local..."})
+  server.py:172:        threading.Thread(target=read_voice_stdout, args=(process,), name="nexus-web-voice-stdout", daemon=True).start()
+  server.py:173:        threading.Thread(target=read_voice_stderr, args=(process,), name="nexus-web-voice-stderr", daemon=True).start()
+  server.py:174:        return True, "Reconocimiento de voz local iniciado."
+  server.py:175:
+  server.py:176:
+  server.py:177:def stop_voice_process() -> tuple[bool, str]:
+  server.py:178:    with voice_lock:
+  server.py:179:        process = voice_process
+  server.py:234:engine, assistant_services, assistant_lifecycle = (
+  server.py:235:    build_assistant_runtime()
+  server.py:236:)
+> server.py:237:presence = PresenceService(engine.memory)
+  server.py:238:
+  server.py:239:print("✓ NEXUS Engine iniciado")
+  server.py:240:print("✓ WorkingMemory activa")
+> server.py:241:print("✓ PresenceService activo")
+  server.py:242:print(f"✓ Servidor: http://{HOST}:{PORT}")
+  server.py:243:print("=" * 60)
+  server.py:244:print()
+  server.py:245:
+  server.py:246:
+  server.py:247:class NexusHandler(BaseHTTPRequestHandler):
+> server.py:248:    # HTTP/1.1 keeps EventSource streams persistent and supports reconnects.
+  server.py:249:    protocol_version = "HTTP/1.1"
+  server.py:250:
+  server.py:251:
+  server.py:252:    # =========================================================
+  server.py:253:    # JSON SAFE
+  server.py:254:    # =========================================================
+  server.py:255:
+  server.py:256:    def _json_safe(
+  server.py:547:        self.wfile.write(content)
+  server.py:548:
+  server.py:549:    # =========================================================
+> server.py:550:    # MEMORY / TRACE HELPERS
+  server.py:551:    # =========================================================
+  server.py:552:
+  server.py:553:    def _entry_to_dict(
+  server.py:554:        self,
+  server.py:555:        entry,
+  server.py:556:    ) -> dict:
+  server.py:557:
+  server.py:558:        return {
+  server.py:562:            "data": entry.data,
+  server.py:563:        }
+  server.py:564:
+> server.py:565:    def _build_trace(
+  server.py:566:        self,
+  server.py:567:        entries: list,
+  server.py:568:    ) -> dict:
+> server.py:569:        """Build a complete cognitive trace from one execution cycle."""
+  server.py:570:
+> server.py:571:        trace = {
+  server.py:572:            "request": None,
+  server.py:573:            "context": None,
+  server.py:574:            "intent": None,
+  server.py:575:            "decision": None,
+  server.py:576:            "objective": None,
+  server.py:577:            "plan": None,
+  server.py:578:            "plan_final": None,
+  server.py:579:            "capability": None,
+  server.py:584:            "error": None,
+  server.py:585:        }
+  server.py:586:
+> server.py:587:        event_to_trace_key = {
+  server.py:588:            "user_request": "request",
+> server.py:589:            "cognitive_context": "context",
+  server.py:590:            "intent": "intent",
+  server.py:591:            "decision": "decision",
+  server.py:592:            "objective": "objective",
+  server.py:593:            "plan": "plan",
+  server.py:594:            "plan_final": "plan_final",
+> server.py:595:            "cognitive_capability": "capability",
+> server.py:596:            "cognitive_capability_result": "capability_result",
+  server.py:597:            "execution_result": "result",
+  server.py:598:            "verification": "verification",
+  server.py:599:            "verification_failure": "verification_failure",
+  server.py:600:            "error": "error",
+  server.py:601:        }
+  server.py:602:
+  server.py:603:        for entry in entries:
+> server.py:604:            key = event_to_trace_key.get(entry.type)
+  server.py:605:            if key is not None:
+> server.py:606:                trace[key] = entry.data
+  server.py:607:
+> server.py:608:        return trace
+  server.py:609:
+  server.py:610:    # =========================================================
+> server.py:611:    # PRESENCE EVENT STREAM (SSE)
+  server.py:612:    # =========================================================
+  server.py:613:
+  server.py:614:    def _send_sse_headers(self) -> None:
+  server.py:615:        self.send_response(200)
+  server.py:616:
+  server.py:617:        self.send_header(
+  server.py:618:            "Content-Type",
+> server.py:619:            "text/event-stream; charset=utf-8",
+  server.py:620:        )
+  server.py:621:
+  server.py:622:        self.send_header(
+  server.py:623:            "Cache-Control",
+  server.py:624:            "no-cache",
+  server.py:625:        )
+  server.py:626:
+  server.py:627:        self.send_header(
+  server.py:635:
+  server.py:636:    def _write_sse(
+  server.py:637:        self,
+> server.py:638:        event: str,
+  server.py:639:        data: Any,
+  server.py:640:    ) -> None:
+  server.py:641:        payload = json.dumps(
+  server.py:642:            self._json_safe(data),
+  server.py:643:            ensure_ascii=False,
+  server.py:644:        )
+  server.py:645:
+  server.py:646:        message = (
+> server.py:647:            f"event: {event}\n"
+  server.py:648:            f"data: {payload}\n\n"
+  server.py:649:        ).encode("utf-8")
+  server.py:650:
+  server.py:651:        self.wfile.write(message)
+  server.py:652:        self.wfile.flush()
+  server.py:653:
+> server.py:654:    def _handle_presence_events(self) -> None:
+> server.py:655:        event_queue: queue.Queue[PresenceEvent] = queue.Queue()
+> server.py:656:        closed = threading.Event()
+  server.py:657:
+> server.py:658:        def listener(event: PresenceEvent) -> None:
+  server.py:659:            if not closed.is_set():
+> server.py:660:                event_queue.put(event)
+  server.py:661:
+> server.py:662:        unsubscribe = engine.presence_events.subscribe(listener)
+  server.py:663:
+  server.py:664:        try:
+  server.py:665:            self._send_sse_headers()
+  server.py:666:
+  server.py:667:            # Confirma que el canal está conectado.
+  server.py:668:            self._write_sse(
+  server.py:669:                "connected",
+  server.py:670:                {
+  server.py:671:                    "state": "connected",
+> server.py:672:                    "message": "Presence Event Stream conectado.",
+  server.py:673:                },
+  server.py:674:            )
+  server.py:675:
+> server.py:676:            while not http_shutdown_event.is_set():
+  server.py:677:                try:
+> server.py:678:                    event = event_queue.get(timeout=1.0)
+  server.py:679:
+  server.py:680:                    self._write_sse(
+> server.py:681:                        "presence",
+> server.py:682:                        event.to_dict(),
+  server.py:683:                    )
+  server.py:684:
+  server.py:685:                except queue.Empty:
+> server.py:686:                    if http_shutdown_event.is_set():
+  server.py:687:                        print("[NEXUS] Cerrando SSE de presencia por apagado.", flush=True)
+  server.py:688:                        break
+  server.py:689:                    # Keep-alive para mantener abierta
+  server.py:690:                    # la conexión SSE.
+  server.py:691:                    self.wfile.write(b": keep-alive\n\n")
+  server.py:692:                    self.wfile.flush()
+  server.py:693:
+  server.py:694:        except OSError:
+> server.py:695:            # El navegador puede cerrar EventSource al navegar, recargar o
+> server.py:696:            # apagar la interfaz. No es un error del motor ni requiere traceback.
+  server.py:697:            pass
+  server.py:698:        finally:
+  server.py:699:            # No reutilizar la conexión HTTP después de terminar el stream SSE.
+  server.py:700:            self.close_connection = True
+  server.py:701:            closed.set()
+  server.py:702:            unsubscribe()
+  server.py:703:
+  server.py:704:    # =========================================================
+> server.py:705:    # LOCAL VOICE EVENT STREAM (SSE)
+  server.py:706:    # =========================================================
+  server.py:707:
+> server.py:708:    def _handle_voice_events(self) -> None:
+> server.py:709:        event_queue: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=64)
+  server.py:710:
+  server.py:711:        with voice_lock:
+> server.py:712:            voice_clients.add(event_queue)
+  server.py:713:
+  server.py:714:        try:
+  server.py:715:            self._send_sse_headers()
+  server.py:716:
+  server.py:717:            self._write_sse(
+  server.py:718:                "connected",
+  server.py:719:                {
+  server.py:720:                    "state": "connected",
+  server.py:722:                },
+  server.py:723:            )
+  server.py:724:
+> server.py:725:            while not http_shutdown_event.is_set():
+  server.py:726:                try:
+> server.py:727:                    event = event_queue.get(timeout=1.0)
+> server.py:728:                    self._write_sse("voice", event)
+  server.py:729:
+  server.py:730:                except queue.Empty:
+> server.py:731:                    if http_shutdown_event.is_set():
+  server.py:732:                        print("[NEXUS] Cerrando SSE de voz por apagado.", flush=True)
+  server.py:733:                        break
+  server.py:734:                    self.wfile.write(b": keep-alive\n\n")
+  server.py:735:                    self.wfile.flush()
+  server.py:736:
+  server.py:737:        except OSError:
+  server.py:738:            # La desconexión del cliente SSE es un cierre normal del canal.
+  server.py:739:            pass
+  server.py:741:            # No reutilizar la conexión HTTP después de terminar el stream SSE.
+  server.py:742:            self.close_connection = True
+  server.py:743:            with voice_lock:
+> server.py:744:                voice_clients.discard(event_queue)
+  server.py:745:
+  server.py:746:    # =========================================================
+  server.py:747:    # OPTIONS
+  server.py:748:    # =========================================================
+  server.py:749:
+  server.py:750:    def do_OPTIONS(self) -> None:
+  server.py:751:        if self._reject_untrusted_request():
+  server.py:752:            return
+  server.py:765:            return
+  server.py:766:
+  server.py:767:        # -----------------------------------------------------
+> server.py:768:        # LOCAL VOICE EVENT STREAM
+  server.py:769:        # -----------------------------------------------------
+  server.py:770:
+> server.py:771:        if urlsplit(self.path).path == "/api/voice/events":
+> server.py:772:            self._handle_voice_events()
+  server.py:773:            return
+  server.py:774:
+  server.py:775:        # -----------------------------------------------------
+  server.py:776:        # REMINDERS
+  server.py:777:        # -----------------------------------------------------
+  server.py:778:
+  server.py:779:        if urlsplit(self.path).path == "/api/reminders":
+  server.py:780:            reminders = assistant_services.reminder_store.list()
+  server.py:789:            return
+  server.py:790:
+  server.py:791:        # -----------------------------------------------------
+> server.py:792:        # PRESENCE EVENT STREAM
+  server.py:793:        # -----------------------------------------------------
+  server.py:794:
+> server.py:795:        if self.path == "/api/presence/events":
+> server.py:796:            self._handle_presence_events()
+  server.py:797:            return
+  server.py:798:
+  server.py:799:        # -----------------------------------------------------
+  server.py:800:        # Console HTML legacy
+  server.py:801:        # -----------------------------------------------------
+  server.py:802:
+  server.py:803:        request_path = unquote(urlsplit(self.path).path)
+  server.py:804:        if request_path in {"/", "/index.html", "/assistant"}:
+  server.py:850:            return
+  server.py:851:
+  server.py:852:        # -----------------------------------------------------
+> server.py:853:        # PRESENCE
+  server.py:854:        # -----------------------------------------------------
+  server.py:855:
+> server.py:856:        if self.path == "/api/presence":
+  server.py:857:
+> server.py:858:            snapshot = presence.snapshot()
+  server.py:859:
+  server.py:860:            self._send_json(
+> server.py:861:                snapshot
+  server.py:862:            )
+  server.py:863:
+  server.py:864:            return
+  server.py:865:
+  server.py:866:        # -----------------------------------------------------
+  server.py:867:        # MEMORY
+  server.py:868:        # -----------------------------------------------------
+  server.py:869:
+  server.py:1196:            with engine_lock:
+  server.py:1197:                fact = engine.semantic_memory.learn(
+  server.py:1198:                    memory_key,
+> server.py:1199:                    "cognitive_pattern",
+  server.py:1200:                    knowledge.strip(),
+  server.py:1201:                    confidence=0.85,
+> server.py:1202:                    source="cognitive_insight",
+  server.py:1203:                    metadata={
+  server.py:1204:                        "candidate_id": candidate_id,
+  server.py:1205:                        "insight_id": insight_id,
+  server.py:1206:                        "source_cycle_ids": [str(item) for item in source_cycle_ids],
+  server.py:1207:                        "evidence_keys": [str(item) for item in evidence_keys],
+  server.py:1208:                        "promoted_from": "console_learning_candidate",
+  server.py:1209:                    },
+  server.py:1210:                )
+  server.py:1361:            server_to_stop = http_server
+  server.py:1362:            if server_to_stop is not None:
+  server.py:1363:                threading.Thread(
+> server.py:1364:                    target=lambda: (threading.Event().wait(0.2), server_to_stop.shutdown()),
+  server.py:1365:                    name="nexus-http-shutdown",
+  server.py:1366:                    daemon=True,
+  server.py:1367:                ).start()
+  server.py:1368:            return
+  server.py:1369:
+  server.py:1370:        if request_path == "/api/context/activate":
+  server.py:1371:            self._activate_context()
+  server.py:1372:            return
+  server.py:1535:                    memory_before:memory_after
+  server.py:1536:                ]
+  server.py:1537:
+> server.py:1538:                trace = self._build_trace(
+  server.py:1539:                    execution_entries
+  server.py:1540:                )
+  server.py:1541:
+  server.py:1542:                # Memoria después
+  server.py:1543:                memory_after = (
+  server.py:1544:                    engine.memory.count()
+  server.py:1545:                )
+  server.py:1546:
+  server.py:1556:                    ]
+  server.py:1557:                )
+  server.py:1558:
+> server.py:1559:                # Trace
+> server.py:1560:                trace = self._build_trace(
+  server.py:1561:                    execution_entries
+  server.py:1562:                )
+  server.py:1563:
+  server.py:1564:            # -------------------------------------------------
+  server.py:1565:            # PUBLIC RESPONSE
+  server.py:1566:            # -------------------------------------------------
+  server.py:1567:
+  server.py:1568:            response_text = (
+  server.py:1594:                    "memory_count": (
+  server.py:1595:                        engine.memory.count()
+  server.py:1596:                    ),
+> server.py:1597:                    "trace": trace,
+  server.py:1598:                }
+  server.py:1599:            )
+  server.py:1600:
+  server.py:1601:        except Exception as exc:
+  server.py:1602:
+  server.py:1603:            self._send_json(
+  server.py:1604:                {
+  server.py:1605:                    "success": False,
+  server.py:1790:
+  server.py:1791:class NexusHTTPServer(ThreadingHTTPServer):
+  server.py:1792:    # server_close() waits for active request handlers. SSE handlers observe
+> server.py:1793:    # http_shutdown_event and exit promptly, so SQLite is not closed beneath
+  server.py:1794:    # an active HTTP request thread.
+  server.py:1795:    daemon_threads = False
+  server.py:1796:    block_on_close = True
+  server.py:1797:
+  server.py:1798:
+  server.py:1799:def _request_graceful_shutdown(signum: int, _frame: Any) -> None:
+  server.py:1800:    """Convert process shutdown signals into the normal cleanup path."""
+  server.py:1801:    raise KeyboardInterrupt(f"Señal de apagado recibida: {signum}")
+  server.py:1812:        if shutdown_signal is not None:
+  server.py:1813:            signal.signal(shutdown_signal, _request_graceful_shutdown)
+  server.py:1814:
+> server.py:1815:    http_shutdown_event.clear()
+  server.py:1816:    server = NexusHTTPServer(
+  server.py:1817:        (HOST, PORT),
+  server.py:1818:        NexusHandler,
+  server.py:1819:    )
+  server.py:1820:    http_server = server
+  server.py:1821:
+> server.py:1822:    assistant_loop = asyncio.new_event_loop()
+  server.py:1823:
+  server.py:1824:    def run_assistant_loop() -> None:
+> server.py:1825:        asyncio.set_event_loop(assistant_loop)
+  server.py:1826:        assistant_loop.run_forever()
+  server.py:1827:
+  server.py:1828:    assistant_thread = threading.Thread(
+  server.py:1829:        target=run_assistant_loop,
+  server.py:1830:        name="nexus-assistant-services",
+  server.py:1831:        daemon=True,
+  server.py:1832:    )
+  server.py:1833:
+  server.py:1853:    finally:
+  server.py:1854:        # El proceso Vosk de la consola web es independiente del servidor.
+  server.py:1855:        # Intentamos detenerlo antes de cerrar los servicios de NEXUS.
+> server.py:1856:        http_shutdown_event.set()
+  server.py:1857:        shutdown_voice_process()
+  server.py:1858:        # With non-daemon request threads, server_close waits until active
+  server.py:1859:        # handlers (including SSE streams) have released their resources.
+  server.py:1860:        print("[NEXUS] Esperando cierre de solicitudes HTTP activas...", flush=True)
+  server.py:1861:        server.server_close()
+  server.py:1862:        print("[NEXUS] Solicitudes HTTP cerradas.", flush=True)
+  server.py:1863:        http_server = None
+  server.py:1864:
+  server.py:1877:                    assistant_loop.stop
+  server.py:1878:                )
+  server.py:1879:
+> server.py:1880:            print("[NEXUS] Esperando cierre del event loop...", flush=True)
+  server.py:1881:            assistant_thread.join(timeout=10)
+  server.py:1882:
+  server.py:1883:            if assistant_thread.is_alive():
+  server.py:1884:                # Never close repositories while the scheduler/service loop
+  server.py:1885:                # may still be using them. The process will release OS handles
+  server.py:1886:                # on exit; preserving live connections is safer than racing a
+  server.py:1887:                # background task and producing a partially closed runtime.
+  server.py:1888:                print(
+
+

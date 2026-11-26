@@ -17,6 +17,11 @@ from rules.cognitive import (
     RuleCognitiveResult,
 )
 from rules.models import Rule
+from tasks.cognitive import TaskCognitiveAccess, TaskCognitiveResult
+from tasks.models import Task
+from security.authorization import AuthorizationService
+from security.models import Actor
+from security.permissions import Permission, PermissionAction
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,10 +95,16 @@ class CognitiveCapabilityRouter:
         document_access: DocumentCognitiveAccess | None = None,
         process_access: ProcessCognitiveAccess | None = None,
         rule_access: RuleCognitiveAccess | None = None,
+        task_access: TaskCognitiveAccess | None = None,
+        authorization: AuthorizationService | None = None,
+        actor: Actor | None = None,
     ) -> None:
         self._document_access = document_access
         self._process_access = process_access
         self._rule_access = rule_access
+        self._task_access = task_access
+        self._authorization = authorization
+        self._actor = actor
 
     @property
     def document_access(self) -> DocumentCognitiveAccess | None:
@@ -106,6 +117,10 @@ class CognitiveCapabilityRouter:
     @property
     def rule_access(self) -> RuleCognitiveAccess | None:
         return self._rule_access
+
+    @property
+    def task_access(self) -> TaskCognitiveAccess | None:
+        return self._task_access
 
     @property
     def descriptors(self) -> tuple[CognitiveCapabilityDescriptor, ...]:
@@ -123,6 +138,7 @@ class CognitiveCapabilityRouter:
                     action="documents.find_relevant",
                 )
             )
+            descriptors.append(CognitiveCapabilityDescriptor("documents", "write_file", "documents.write_file"))
 
         if self._process_access is not None:
             descriptors.extend(
@@ -166,6 +182,14 @@ class CognitiveCapabilityRouter:
                 )
             )
 
+        if self._task_access is not None:
+            descriptors.extend((
+                CognitiveCapabilityDescriptor("tasks", "create", "tasks.create"),
+                CognitiveCapabilityDescriptor("tasks", "find_relevant", "tasks.find_relevant"),
+                CognitiveCapabilityDescriptor("tasks", "get", "tasks.get"),
+                CognitiveCapabilityDescriptor("tasks", "list", "tasks.list"),
+            ))
+
         return tuple(descriptors)
 
     def available_capabilities(self) -> tuple[str, ...]:
@@ -174,10 +198,10 @@ class CognitiveCapabilityRouter:
         actualmente disponibles para el Cognitive Core.
         """
 
-        return tuple(
+        return tuple(dict.fromkeys(
             descriptor.capability
             for descriptor in self.descriptors
-        )
+        ))
 
     def available_operations(
         self,
@@ -216,6 +240,9 @@ class CognitiveCapabilityRouter:
             DocumentCognitiveResult
             | ProcessCognitiveResult
             | RuleCognitiveResult
+            | TaskCognitiveResult
+            | Task
+            | tuple[Task, ...]
             | Process
             | tuple[Process, ...]
             | Rule
@@ -256,6 +283,25 @@ class CognitiveCapabilityRouter:
                 "has_results": count > 0,
                 "status": "found" if count > 0 else "empty",
             }
+
+        if isinstance(result, TaskCognitiveResult):
+            count = len(result.tasks)
+            return {
+                "operation": "tasks.find_relevant",
+                "result_count": count,
+                "has_results": count > 0,
+                "status": "found" if count > 0 else "empty",
+            }
+
+        if operation == "tasks.get":
+            count = 1 if isinstance(result, Task) else 0
+            return {"operation": operation, "result_count": count, "has_results": count > 0, "status": "found" if count else "empty"}
+
+        if operation == "tasks.list":
+            if not isinstance(result, tuple) or (result and not all(isinstance(item, Task) for item in result)):
+                raise TypeError(f"Expected tuple[Task, ...] result for {operation}")
+            count = len(result)
+            return {"operation": operation, "result_count": count, "has_results": count > 0, "status": "found" if count else "empty"}
 
         if operation == "processes.get":
             count = 1 if isinstance(result, Process) else 0
@@ -387,6 +433,21 @@ class CognitiveCapabilityRouter:
 
         return self._process_access.list()
 
+    def find_relevant_tasks(self, *, context: object) -> TaskCognitiveResult:
+        if self._task_access is None:
+            raise RuntimeError("Task cognitive capability is not available.")
+        return self._task_access.find_relevant(context=context)
+
+    def get_task(self, *, task_id: str, context: object) -> Task | None:
+        if self._task_access is None:
+            raise RuntimeError("Task cognitive capability is not available.")
+        return self._task_access.get(task_id, context=context)
+
+    def list_tasks(self, *, context: object) -> tuple[Task, ...]:
+        if self._task_access is None:
+            raise RuntimeError("Task cognitive capability is not available.")
+        return self._task_access.list(context=context)
+
     def find_relevant_rules(
         self,
         *,
@@ -471,18 +532,35 @@ class CognitiveCapabilityRouter:
         No ejecuta acciones del Runtime.
         """
 
-        if invocation.capability == "documents":
-            if invocation.operation != "find_relevant":
-                raise ValueError(
-                    f"Unsupported documents operation: "
-                    f"{invocation.operation}"
+        if self._authorization is not None:
+            if self._actor is None:
+                raise PermissionError("Cognitive capability invocation has no authenticated actor.")
+            permission = Permission(
+                resource=f"{invocation.capability}.{invocation.operation}",
+                action=PermissionAction.EXECUTE,
+            )
+            if not self._authorization.is_allowed(self._actor, permission):
+                raise PermissionError(
+                    f"Actor is not authorized for {invocation.capability}.{invocation.operation}."
                 )
 
+        if invocation.capability == "documents":
             if self._document_access is None:
                 raise RuntimeError(
                     "Document cognitive capability is not available."
                 )
 
+            if invocation.operation == "write_file":
+                name = invocation.parameters.get("name")
+                content = invocation.parameters.get("content")
+                if not isinstance(name, str) or not isinstance(content, str):
+                    raise ValueError("documents.write_file requires name and content.")
+                return self._document_access.write_file(
+                    name=name, content=content,
+                    overwrite=bool(invocation.parameters.get("overwrite", False)),
+                )
+            if invocation.operation != "find_relevant":
+                raise ValueError(f"Unsupported documents operation: {invocation.operation}")
 
             return self._document_access.find_relevant(
     context=(
@@ -495,6 +573,36 @@ class CognitiveCapabilityRouter:
     offset=invocation.parameters.get("offset", 0),
     limit=invocation.parameters.get("limit"),
 )
+
+        if invocation.capability == "tasks":
+            if self._task_access is None:
+                raise RuntimeError("Task cognitive capability is not available.")
+            if invocation.operation == "create":
+                title = invocation.parameters.get("title")
+                if not isinstance(title, str) or not title.strip():
+                    raise ValueError("tasks.create requires a non-empty 'title'.")
+                from datetime import datetime, timedelta
+                due_at = (datetime.now().astimezone() + timedelta(days=1)).replace(hour=23, minute=59, second=0, microsecond=0) if invocation.parameters.get("due_relative") == "tomorrow" else None
+                return self._task_access.create(
+                    title=title.strip(),
+                    description=invocation.parameters.get("description"),
+                    priority=invocation.parameters.get("priority", "normal"),
+                    due_at=due_at,
+                    user_id=getattr(getattr(assistant_context, "user", None), "id", None),
+                    organization_id=getattr(getattr(assistant_context, "organization", None), "id", None),
+                )
+            # Sin contexto explícito se usa el perfil local y sólo se exponen
+            # tareas sin usuario/organización/proyecto asociados.
+            if invocation.operation == "find_relevant":
+                return self._task_access.find_relevant(context=assistant_context)
+            if invocation.operation == "get":
+                task_id = invocation.parameters.get("task_id")
+                if not task_id:
+                    raise ValueError("tasks.get requires 'task_id'.")
+                return self._task_access.get(task_id, context=assistant_context)
+            if invocation.operation == "list":
+                return self._task_access.list(context=assistant_context)
+            raise ValueError(f"Unsupported tasks operation: {invocation.operation}")
 
         if invocation.capability == "processes":
             if self._process_access is None:

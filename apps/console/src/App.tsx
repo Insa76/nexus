@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { apiFetch, apiUrl } from "./apiClient";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import "./index.css";
+import AssistantLayer from "./AssistantLayer";
 
 import { presenceAdapter } from "./presence/adapter";
 import {
@@ -231,6 +233,7 @@ const navigation: NavItem[] = [
   { id: "memory", label: "Memory", icon: "▣" },
   { id: "learning", label: "Learning", icon: "✦" },
   { id: "events", label: "Events", icon: "◷" },
+  { id: "assistant-layer", label: "Assistant Layer", icon: "▤" },
 ];
 
 const stateLabels: Record<NexusPresenceState, string> = {
@@ -1607,6 +1610,21 @@ function App() {
   const [commandError, setCommandError] =
     useState<string | null>(null);
 
+  const [voiceActive, setVoiceActive] = useState(false);
+  const [voiceDraft, setVoiceDraft] = useState("");
+  const [voiceMessage, setVoiceMessage] = useState("");
+
+  // TTS de salida: independiente del micrófono y del backend.
+  const [speechActive, setSpeechActive] = useState(false);
+  const [speechPaused, setSpeechPaused] = useState(false);
+  const pendingSpeechRef = useRef(false);
+  const speechSawProgressRef = useRef(false);
+  const lastSpokenRef = useRef("");
+  const speechSupported =
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window &&
+    typeof SpeechSynthesisUtterance !== "undefined";
+
   const [selectedTimelineEventId, setSelectedTimelineEventId] =
     useState<string | null>(null);
 
@@ -1762,6 +1780,101 @@ function App() {
   }
 
   useEffect(() => {
+    const stream = new EventSource(apiUrl("/voice/events"), { withCredentials: true });
+
+    const handleVoiceEvent = (event: MessageEvent<string>) => {
+      let payload: Record<string, unknown>;
+      try {
+        payload = JSON.parse(event.data) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+
+      const type = typeof payload.type === "string" ? payload.type : "";
+      const message = typeof payload.message === "string" ? payload.message : "";
+      const transcript = typeof payload.text === "string" ? payload.text.trim() : "";
+
+      if (type === "status") {
+        setVoiceActive(payload.state !== "stopped" && payload.state !== "error");
+        if (message) setVoiceMessage(message);
+        return;
+      }
+      if (type === "partial") {
+        setVoiceActive(true);
+        setVoiceDraft(transcript);
+        if (message) setVoiceMessage(message);
+        return;
+      }
+      if (type === "final") {
+        setVoiceActive(false);
+        setVoiceDraft("");
+        if (transcript) {
+          setCommand((current) => current.trim() ? `${current.trim()} ${transcript}` : transcript);
+          setVoiceMessage("Transcripción lista. Revisá el texto antes de enviarlo.");
+        } else {
+          setVoiceMessage(message || "No se detectó ninguna instrucción.");
+        }
+        return;
+      }
+      if (type === "error") {
+        setVoiceActive(false);
+        setVoiceDraft("");
+        setVoiceMessage(message || "Falló el reconocimiento de voz local.");
+        return;
+      }
+      if (type === "stopped") {
+        setVoiceActive(false);
+        setVoiceDraft("");
+        setVoiceMessage(message || "Reconocimiento de voz detenido.");
+      }
+    };
+
+    stream.addEventListener("voice", handleVoiceEvent as EventListener);
+    stream.onerror = () => setVoiceMessage("No se pudo mantener la conexión con el servicio de voz local.");
+    return () => {
+      stream.removeEventListener("voice", handleVoiceEvent as EventListener);
+      stream.close();
+    };
+  }, []);
+
+  async function startVoice(): Promise<void> {
+    if (isSubmitting || voiceActive) return;
+    setVoiceDraft("");
+    setVoiceMessage("Preparando reconocimiento de voz local...");
+    try {
+      const response = await apiFetch("http://127.0.0.1:8765/api/voice/start", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      });
+      const payload = await response.json().catch(() => null) as { success?: boolean; message?: string } | null;
+      if (!response.ok || !payload?.success) {
+        throw new Error(payload?.message || `No se pudo iniciar el micrófono (HTTP ${response.status}).`);
+      }
+      setVoiceActive(true);
+      setVoiceMessage(payload.message || "Iniciando reconocimiento de voz...");
+    } catch (error) {
+      setVoiceActive(false);
+      setVoiceMessage(error instanceof Error ? error.message : "No se pudo iniciar el micrófono.");
+    }
+  }
+
+  async function stopVoice(): Promise<void> {
+    try {
+      const response = await apiFetch("http://127.0.0.1:8765/api/voice/stop", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      });
+      const payload = await response.json().catch(() => null) as { success?: boolean; message?: string } | null;
+      if (!response.ok || !payload?.success) {
+        throw new Error(payload?.message || `No se pudo detener el micrófono (HTTP ${response.status}).`);
+      }
+      setVoiceMessage(payload.message || "Deteniendo reconocimiento de voz...");
+    } catch (error) {
+      setVoiceMessage(error instanceof Error ? error.message : "No se pudo detener el micrófono.");
+    }
+  }
+
+  useEffect(() => {
     return presenceAdapter.subscribe(setPresence);
   }, []);
 
@@ -1771,34 +1884,30 @@ function App() {
   const historicalCycles = getHistoricalCycles(presence);
   const currentCycle = getCurrentCycle(presence);
 
-  useEffect(() => {
-    if (historicalCycles.length < 2) {
-      setComparisonLeftCycleId(null);
-      setComparisonRightCycleId(null);
-      return;
-    }
+  // Keep user selections when they remain valid; otherwise derive safe defaults.
+  // This avoids synchronizing derived selection state through an effect.
+  const comparisonLeftCycleIdInView =
+    historicalCycles.length < 2
+      ? null
+      : historicalCycles.some((cycle) => cycle.id === comparisonLeftCycleId)
+        ? comparisonLeftCycleId
+        : historicalCycles[1]?.id ?? null;
 
-    setComparisonLeftCycleId((current) =>
-      current && historicalCycles.some((cycle) => cycle.id === current)
-        ? current
-        : historicalCycles[1]?.id ?? null,
-    );
-
-    setComparisonRightCycleId((current) =>
-      current && historicalCycles.some((cycle) => cycle.id === current)
-        ? current
-        : historicalCycles[0]?.id ?? null,
-    );
-  }, [historicalCycles.map((cycle) => cycle.id).join("|")]);
+  const comparisonRightCycleIdInView =
+    historicalCycles.length < 2
+      ? null
+      : historicalCycles.some((cycle) => cycle.id === comparisonRightCycleId)
+        ? comparisonRightCycleId
+        : historicalCycles[0]?.id ?? null;
 
   const comparisonLeftCycle =
     historicalCycles.find(
-      (cycle) => cycle.id === comparisonLeftCycleId,
+      (cycle) => cycle.id === comparisonLeftCycleIdInView,
     ) ?? null;
 
   const comparisonRightCycle =
     historicalCycles.find(
-      (cycle) => cycle.id === comparisonRightCycleId,
+      (cycle) => cycle.id === comparisonRightCycleIdInView,
     ) ?? null;
 
   const cycleComparisonRows =
@@ -1815,9 +1924,13 @@ function App() {
     comparisonRightCycle,
   );
 
+  const selectedInsightIdInView = cycleInsights.some(
+    (insight) => insight.id === selectedInsightId,
+  ) ? selectedInsightId : null;
+
   const selectedInsight =
     cycleInsights.find(
-      (insight) => insight.id === selectedInsightId,
+      (insight) => insight.id === selectedInsightIdInView,
     ) ?? null;
 
   function registerLearningCandidate(): void {
@@ -1837,8 +1950,8 @@ function App() {
   }
 
   function clearLearningCandidate(): void {
-    if (learningCandidate) {
-      removeLearningCandidate(learningCandidate);
+    if (learningCandidateInView) {
+      removeLearningCandidate(learningCandidateInView);
     }
 
     setLearningCandidate(null);
@@ -1846,17 +1959,17 @@ function App() {
   }
 
   async function promoteLearningCandidate(): Promise<void> {
-    if (!learningCandidate || learningCandidate.status === "promoted") {
+    if (!learningCandidateInView || learningCandidateInView.status === "promoted") {
       return;
     }
 
     try {
-      const response = await fetch("http://127.0.0.1:8765/api/learning/candidates/promote", {
+      const response = await apiFetch("http://127.0.0.1:8765/api/learning/candidates/promote", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(learningCandidate),
+        body: JSON.stringify(learningCandidateInView),
       });
 
       if (!response.ok) {
@@ -1870,7 +1983,7 @@ function App() {
       };
 
       const promoted = {
-        ...learningCandidate,
+        ...learningCandidateInView,
         status: "promoted" as const,
         promotedAt: payload.promoted_at ?? new Date().toISOString(),
         memoryKey: payload.memory_key,
@@ -1884,40 +1997,21 @@ function App() {
     }
   }
 
-  useEffect(() => {
-    if (
-      selectedInsightId &&
-      !cycleInsights.some(
-        (insight) => insight.id === selectedInsightId,
-      )
-    ) {
-      setSelectedInsightId(null);
-    }
-  }, [
-    selectedInsightId,
-    cycleInsights.map((insight) => insight.id).join("|"),
-  ]);
+  const matchingStoredLearningCandidate =
+    selectedInsight && comparisonLeftCycle && comparisonRightCycle
+      ? learningCandidates.find(
+          (candidate) =>
+            candidate.insightId === selectedInsight.id &&
+            candidate.sourceCycleIds.includes(comparisonLeftCycle.id) &&
+            candidate.sourceCycleIds.includes(comparisonRightCycle.id),
+        ) ?? null
+      : null;
 
-  useEffect(() => {
-    if (!selectedInsight || !comparisonLeftCycle || !comparisonRightCycle) {
-      setLearningCandidate(null);
-      return;
-    }
-
-    const stored = learningCandidates.find(
-      (candidate) =>
-        candidate.insightId === selectedInsight.id &&
-        candidate.sourceCycleIds.includes(comparisonLeftCycle.id) &&
-        candidate.sourceCycleIds.includes(comparisonRightCycle.id),
-    );
-
-    setLearningCandidate(stored ?? null);
-  }, [
-    selectedInsight?.id,
-    comparisonLeftCycle?.id,
-    comparisonRightCycle?.id,
-    learningCandidates,
-  ]);
+  const learningCandidateInView =
+    learningCandidate && selectedInsight &&
+    learningCandidate.insightId === selectedInsight.id
+      ? learningCandidate
+      : matchingStoredLearningCandidate;
 
   const selectedHistoryCycle =
     historicalCycles.find(
@@ -2023,21 +2117,16 @@ function App() {
    * ============================================================
    */
 
+  const replayPlayingInView = replayPlaying && timeline.length > 0 && replayIndex < timeline.length - 1;
+
   useEffect(() => {
-    if (!replayActive || !replayPlaying) {
+    if (!replayActive || !replayPlayingInView) {
       stopReplayTimer();
       return;
     }
 
-    if (timeline.length === 0) {
+    if (timeline.length === 0 || replayIndex >= timeline.length - 1) {
       stopReplayTimer();
-      setReplayPlaying(false);
-      return;
-    }
-
-    if (replayIndex >= timeline.length - 1) {
-      stopReplayTimer();
-      setReplayPlaying(false);
       return;
     }
 
@@ -2055,7 +2144,7 @@ function App() {
     };
   }, [
     replayActive,
-    replayPlaying,
+    replayPlayingInView,
     replayIndex,
     timeline.length,
     timeline[replayIndex]?.id,
@@ -2164,21 +2253,16 @@ function App() {
     setHistoryReplayPlaying((playing) => !playing);
   }
 
+  const historyReplayPlayingInView = historyReplayPlaying && historicalReplayEvents.length > 0 && historyReplayIndex < historicalReplayEvents.length - 1;
+
   useEffect(() => {
-    if (!historyReplayActive || !historyReplayPlaying) {
+    if (!historyReplayActive || !historyReplayPlayingInView) {
       stopHistoryReplayTimer();
       return;
     }
 
-    if (historicalReplayEvents.length === 0) {
+    if (historicalReplayEvents.length === 0 || historyReplayIndex >= historicalReplayEvents.length - 1) {
       stopHistoryReplayTimer();
-      setHistoryReplayPlaying(false);
-      return;
-    }
-
-    if (historyReplayIndex >= historicalReplayEvents.length - 1) {
-      stopHistoryReplayTimer();
-      setHistoryReplayPlaying(false);
       return;
     }
 
@@ -2191,7 +2275,7 @@ function App() {
     };
   }, [
     historyReplayActive,
-    historyReplayPlaying,
+    historyReplayPlayingInView,
     historyReplayIndex,
     historicalReplayEvents.length,
     selectedHistoryCycleId,
@@ -2229,6 +2313,11 @@ function App() {
     presence.verification?.message ??
     "Verification pending.";
 
+  const executionMessage =
+    presence.execution?.message?.trim() ||
+    presence.execution?.error?.trim() ||
+    "";
+
   const isCompleted =
     presence.state === "completed";
 
@@ -2239,6 +2328,97 @@ function App() {
         ? "COMPLETED"
         : presence.state.toUpperCase();
 
+  function stopSpeech(): void {
+    if (speechSupported) {
+      window.speechSynthesis.cancel();
+    }
+    pendingSpeechRef.current = false;
+    setSpeechActive(false);
+    setSpeechPaused(false);
+  }
+
+  const speakText = useCallback((text: string): void => {
+    const normalizedText = text.trim();
+    if (!speechSupported || !normalizedText) return;
+
+    window.speechSynthesis.cancel();
+    setSpeechActive(false);
+    setSpeechPaused(false);
+
+    const utterance = new SpeechSynthesisUtterance(normalizedText);
+    utterance.lang = "es-AR";
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    utterance.volume = 1;
+
+    const voices = window.speechSynthesis.getVoices();
+    const spanishVoice =
+      voices.find((voice) => voice.lang.toLowerCase() === "es-ar") ??
+      voices.find((voice) => voice.lang.toLowerCase().startsWith("es-"));
+    if (spanishVoice) utterance.voice = spanishVoice;
+
+    utterance.onstart = () => setSpeechActive(true);
+    utterance.onend = () => {
+      setSpeechActive(false);
+      setSpeechPaused(false);
+    };
+    utterance.onerror = () => {
+      setSpeechActive(false);
+      setSpeechPaused(false);
+    };
+
+    window.speechSynthesis.speak(utterance);
+  }, [speechSupported]);
+
+  function toggleSpeechPause(): void {
+    if (!speechSupported || !speechActive) return;
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+      setSpeechPaused(false);
+    } else {
+      window.speechSynthesis.pause();
+      setSpeechPaused(true);
+    }
+  }
+
+  useEffect(() => {
+    if (!pendingSpeechRef.current) return;
+
+    const isProgressState = ![
+      "idle",
+      "completed",
+      "failed",
+      "needs_confirmation",
+    ].includes(presence.state);
+
+    if (isProgressState) {
+      speechSawProgressRef.current = true;
+      return;
+    }
+
+    if (
+      (presence.state === "completed" || presence.state === "failed") &&
+      speechSawProgressRef.current &&
+      executionMessage.trim()
+    ) {
+      const responseText = executionMessage.trim();
+      const responseKey = `${presence.state}:${responseText}`;
+      if (responseKey !== lastSpokenRef.current) {
+        lastSpokenRef.current = responseKey;
+        pendingSpeechRef.current = false;
+        speakText(responseText);
+      }
+    }
+  }, [presence.state, executionMessage, speakText]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
   async function executeCommand(
     event?: React.FormEvent,
   ): Promise<void> {
@@ -2246,12 +2426,16 @@ function App() {
 
     const text = command.trim();
 
-    if (!text || isSubmitting) {
+    if (!text || isSubmitting || voiceActive) {
       return;
     }
 
     setIsSubmitting(true);
     setCommandError(null);
+    stopSpeech();
+    pendingSpeechRef.current = true;
+    speechSawProgressRef.current = false;
+    lastSpokenRef.current = "";
 
     /*
      * Una nueva solicitud significa un nuevo ciclo.
@@ -2268,7 +2452,7 @@ function App() {
     setSelectedHistoryCycleId(null);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         "http://127.0.0.1:8765/api/execute",
         {
           method: "POST",
@@ -2319,6 +2503,8 @@ function App() {
           : "Unable to execute request.";
 
       setCommandError(message);
+      pendingSpeechRef.current = false;
+      speechSawProgressRef.current = false;
     } finally {
       setIsSubmitting(false);
     }
@@ -2460,10 +2646,10 @@ function App() {
           <div className="page-heading">
             <div>
               <div className="eyebrow">
-                SYSTEM OVERVIEW
+                {activeSection === "assistant-layer" ? "ASSISTANT LAYER" : activeSection === "memory" ? "MEMORY" : "SYSTEM OVERVIEW"}
               </div>
 
-              <h1>Presence</h1>
+              <h1>{activeSection === "assistant-layer" ? "Gestión operativa" : activeSection === "memory" ? "Memoria" : "Presence"}</h1>
             </div>
 
             <div className="session">
@@ -2477,7 +2663,7 @@ function App() {
             </div>
           </div>
 
-          <div className="dashboard-grid">
+          <div className="dashboard-grid" style={{ display: activeSection === "assistant-layer" || activeSection === "memory" ? "none" : undefined }}>
             <section className="panel core-panel">
               <div className="panel-header">
                 <span>CORE STATE</span>
@@ -2724,7 +2910,7 @@ function App() {
                       type="button"
                       className="timeline-focus-replay-button"
                       onClick={
-                        replayPlaying
+                        replayPlayingInView
                           ? toggleReplayPlayback
                           : replayActive
                             ? toggleReplayPlayback
@@ -2732,14 +2918,14 @@ function App() {
                       }
                       disabled={timeline.length === 0}
                       aria-label={
-                        replayPlaying
+                        replayPlayingInView
                           ? "Pause cognitive replay"
                           : replayActive
                             ? "Resume cognitive replay"
                             : "Replay cognitive cycle"
                       }
                     >
-                      {replayPlaying
+                      {replayPlayingInView
                         ? "Ⅱ PAUSE"
                         : replayActive
                           ? "▶ RESUME"
@@ -2923,7 +3109,7 @@ function App() {
                         type="button"
                         className="timeline-focus-replay-button"
                         onClick={
-                          historyReplayPlaying
+                          historyReplayPlayingInView
                             ? toggleHistoryReplayPlayback
                             : historyReplayActive
                               ? toggleHistoryReplayPlayback
@@ -2931,14 +3117,14 @@ function App() {
                         }
                         disabled={historicalReplayEvents.length === 0}
                         aria-label={
-                          historyReplayPlaying
+                          historyReplayPlayingInView
                             ? "Pause historical cognitive replay"
                             : historyReplayActive
                               ? "Resume historical cognitive replay"
                               : "Replay historical cognitive cycle"
                         }
                       >
-                        {historyReplayPlaying
+                        {historyReplayPlayingInView
                           ? "Ⅱ PAUSE"
                           : historyReplayActive
                             ? "▶ RESUME"
@@ -3081,7 +3267,7 @@ function App() {
                     <label className="cycle-comparison-selector">
                       <span>CYCLE A</span>
                       <select
-                        value={comparisonLeftCycleId ?? ""}
+                        value={comparisonLeftCycleIdInView ?? ""}
                         onChange={(event) =>
                           setComparisonLeftCycleId(
                             event.target.value || null,
@@ -3110,7 +3296,7 @@ function App() {
                     <label className="cycle-comparison-selector">
                       <span>CYCLE B</span>
                       <select
-                        value={comparisonRightCycleId ?? ""}
+                        value={comparisonRightCycleIdInView ?? ""}
                         onChange={(event) =>
                           setComparisonRightCycleId(
                             event.target.value || null,
@@ -3234,7 +3420,7 @@ function App() {
                   <div className="cycle-insights-list">
                     {cycleInsights.map((insight) => {
                       const isSelected =
-                        selectedInsightId === insight.id;
+                        selectedInsightIdInView === insight.id;
 
                       return (
                         <button
@@ -3328,7 +3514,7 @@ function App() {
               <div className="panel-header">
                 <span>LEARNING CANDIDATE</span>
                 <span className="panel-indicator">
-                  {learningCandidate ? "REGISTERED" : "DRAFT"}
+                  {learningCandidateInView ? "REGISTERED" : "DRAFT"}
                 </span>
               </div>
 
@@ -3346,29 +3532,29 @@ function App() {
                     </small>
                   </div>
 
-                  {learningCandidate?.insightId === selectedInsight.id ? (
+                  {learningCandidateInView?.insightId === selectedInsight.id ? (
                     <>
                       <div className="cycle-learning-status">
                         <span>LEARNING STATUS</span>
-                        <strong>{learningCandidate.status === "promoted" ? "PROMOTED TO SEMANTIC MEMORY" : "STAGED FOR LEARNING"}</strong>
+                        <strong>{learningCandidateInView.status === "promoted" ? "PROMOTED TO SEMANTIC MEMORY" : "STAGED FOR LEARNING"}</strong>
                       </div>
 
                       <div className="cycle-learning-knowledge">
                         <span>REUSABLE KNOWLEDGE</span>
-                        <p>{learningCandidate.knowledge}</p>
+                        <p>{learningCandidateInView.knowledge}</p>
                       </div>
 
                       <div className="cycle-learning-evidence">
                         <span>EVIDENCE</span>
-                        <strong>{learningCandidate.evidenceKeys.length} DIMENSIONS · {learningCandidate.status === "promoted" ? "SEMANTIC MEMORY" : "LOCAL STORE"}</strong>
+                        <strong>{learningCandidateInView.evidenceKeys.length} DIMENSIONS · {learningCandidateInView.status === "promoted" ? "SEMANTIC MEMORY" : "LOCAL STORE"}</strong>
                       </div>
 
-                      {learningCandidate.status === "promoted" ? (
+                      {learningCandidateInView.status === "promoted" ? (
                         <div className="cycle-learning-promoted">
                           <strong>LEARNING PROMOTED</strong>
                           <span>Stored in NEXUS semantic memory.</span>
-                          {learningCandidate.memoryKey ? (
-                            <small>{learningCandidate.memoryKey}</small>
+                          {learningCandidateInView.memoryKey ? (
+                            <small>{learningCandidateInView.memoryKey}</small>
                           ) : null}
                         </div>
                       ) : (
@@ -3427,7 +3613,7 @@ function App() {
                       key={`${candidate.insightId}-${candidate.createdAt}-${candidate.sourceCycleIds.join("-")}`}
                       type="button"
                       className={`cycle-learning-store-item ${
-                        learningCandidate === candidate
+                        learningCandidateInView === candidate
                           ? "cycle-learning-store-item-selected"
                           : ""
                       }`}
@@ -3459,7 +3645,9 @@ function App() {
                 <div className="result-icon">
                   {presence.state === "failed"
                     ? "!"
-                    : "✓"}
+                    : presence.state === "needs_confirmation"
+                      ? "?"
+                      : "✓"}
                 </div>
 
                 <div>
@@ -3468,14 +3656,41 @@ function App() {
                   </div>
 
                   <p>
-                    {presence.execution?.result
-                      ? "Execution completed."
-                      : executionStatus ===
-                          "running"
-                        ? "NEXUS is executing the requested action."
-                        : verificationMessage}
+                    {executionMessage ||
+                      (presence.execution?.result
+                        ? "Execution completed."
+                        : executionStatus === "running"
+                          ? "NEXUS is executing the requested action."
+                          : verificationMessage)}
                   </p>
                 </div>
+              </div>
+
+              <div className="result-audio-controls" aria-label="Controles de lectura en voz alta">
+                <button
+                  type="button"
+                  onClick={() => speakText(executionMessage)}
+                  disabled={!speechSupported || !executionMessage.trim()}
+                >
+                  REPRODUCIR
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleSpeechPause}
+                  disabled={!speechSupported || !speechActive}
+                >
+                  {speechPaused ? "CONTINUAR" : "PAUSAR"}
+                </button>
+                <button
+                  type="button"
+                  onClick={stopSpeech}
+                  disabled={!speechSupported || (!speechActive && !speechPaused)}
+                >
+                  DETENER
+                </button>
+                {!speechSupported && (
+                  <span role="status">Lectura en voz alta no disponible en este entorno.</span>
+                )}
               </div>
 
               <div className="verification-badge">
@@ -3493,6 +3708,9 @@ function App() {
             </section>
           </div>
 
+          {activeSection === "assistant-layer" && <AssistantLayer />}
+          {activeSection === "memory" && <AssistantLayer initialResource="episodic-memory" />}
+
           <form
             className="command-bar"
             onSubmit={executeCommand}
@@ -3506,7 +3724,9 @@ function App() {
               placeholder={
                 isSubmitting
                   ? "NEXUS está ejecutando..."
-                  : "Escribí una solicitud..."
+                  : voiceActive
+                    ? "Escuchando..."
+                    : "Escribí una solicitud..."
               }
               aria-label="NEXUS request"
               value={command}
@@ -3517,17 +3737,40 @@ function App() {
             />
 
             <button
+              type="button"
+              className="command-button"
+              aria-label={voiceActive ? "Stop voice recognition" : "Start voice recognition"}
+              title={voiceActive ? "Detener micrófono" : "Dictar instrucción"}
+              disabled={isSubmitting}
+              onClick={voiceActive ? stopVoice : startVoice}
+            >
+              {voiceActive ? "STOP" : "MIC"}
+            </button>
+
+            <button
               type="submit"
               className="command-button"
               aria-label="Send request"
               disabled={
                 isSubmitting ||
+                voiceActive ||
                 command.trim().length === 0
               }
             >
               {isSubmitting ? "…" : "↑"}
             </button>
           </form>
+
+          {(voiceMessage || voiceDraft) && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="command-error"
+              style={{ color: voiceActive ? "#9bd7ff" : "#a7d8b0" }}
+            >
+              {voiceMessage}{voiceDraft ? ` ${voiceDraft}` : ""}
+            </div>
+          )}
 
           {commandError && (
             <div
@@ -3544,3 +3787,4 @@ function App() {
 }
 
 export default App;
+

@@ -1,0 +1,165 @@
+C:\Users\cdi40\Desktop\nexus\nexus_memory_v1_patch.py:377: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\server.py:66: # El Engine mantiene WorkingMemory en memoria.
+C:\Users\cdi40\Desktop\nexus\server.py:240: print("✓ WorkingMemory activa")
+C:\Users\cdi40\Desktop\nexus\server.py:654: def _handle_presence_events(self) -> None:
+C:\Users\cdi40\Desktop\nexus\server.py:662: unsubscribe = engine.presence_events.subscribe(listener)
+C:\Users\cdi40\Desktop\nexus\server.py:796: self._handle_presence_events()
+C:\Users\cdi40\Desktop\nexus\backups\auditoria_integral_20261028_201256\server.py:32: # El Engine mantiene WorkingMemory en memoria.
+C:\Users\cdi40\Desktop\nexus\backups\auditoria_integral_20261028_201256\server.py:49: print("✓ WorkingMemory activa")
+C:\Users\cdi40\Desktop\nexus\backups\auditoria_integral_20261028_201256\server.py:357: def _handle_presence_events(self) -> None:
+C:\Users\cdi40\Desktop\nexus\backups\auditoria_integral_20261028_201256\server.py:365: unsubscribe = engine.presence_events.subscribe(listener)
+C:\Users\cdi40\Desktop\nexus\backups\auditoria_integral_20261028_201256\server.py:446: self._handle_presence_events()
+C:\Users\cdi40\Desktop\nexus\backups\open_file_20261030_105747\packages\bootstrap\src\bootstrap\bootstrap.py:94: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\backups\open_file_20261030_105747\packages\bootstrap\src\bootstrap\bootstrap.py:210: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\server.py:66: # El Engine mantiene WorkingMemory en memoria.
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\server.py:240: print("✓ WorkingMemory activa")
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\server.py:654: def _handle_presence_events(self) -> None:
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\server.py:662: unsubscribe = engine.presence_events.subscribe(listener)
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\server.py:796: self._handle_presence_events()
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\bootstrap\src\bootstrap\bootstrap.py:68: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\bootstrap\src\bootstrap\bootstrap.py:159: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:5: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:30: from presence.presence_event_bus import PresenceEventBus
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:86: memory: WorkingMemory | None = None,
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:130: else WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:228: self._presence_events = PresenceEventBus()
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:239: def memory(self) -> WorkingMemory:
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:241: Expone la WorkingMemory del Engine.
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:286: def presence_events(self) -> PresenceEventBus:
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:294: return self._presence_events
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:603: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:637: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:680: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:726: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:798: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:813: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:863: self._presence_events.emit_state("completed", message=message, data={"action": "documents.write_file", "success": True})
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:883: self._presence_events.emit_state("completed", message=message, data={"action": "tasks.create", "success": True})
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1011: self._presence_events.emit_state("idle", message=message, data={"action": "system.unsupported_operation", "success": False})
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1014: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1023: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1045: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1079: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1176: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1281: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1359: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1456: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1481: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1709: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\engine\src\engine\engine.py:1720: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\__init__.py:2: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\__init__.py:6: "WorkingMemory",
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\context_builder.py:7: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\context_builder.py:76: memory: WorkingMemory,
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\context_builder.py:601: La estructura actual de WorkingMemory registra:
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\episode_memory.py:11: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\episode_memory.py:17: WorkingMemory remains the short-lived session buffer. When ``db_path`` is
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\episode_memory.py:27: memory: WorkingMemory,
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\state_history.py:5: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\state_history.py:11: execution_result almacenados en WorkingMemory.
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\state_history.py:48: memory: WorkingMemory,
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\memory\src\memory\working_memory.py:9: class WorkingMemory:
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\planner\src\planner\context_builder.py:8: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\planner\src\planner\context_builder.py:22: - WorkingMemory
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\planner\src\planner\context_builder.py:73: memory: WorkingMemory,
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\planner\src\planner\intent_provider.py:27: de la WorkingMemory para resolver referencias
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\presence\src\presence\__init__.py:2: from .presence_event_bus import PresenceEventBus
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\presence\src\presence\__init__.py:7: "PresenceEventBus",
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\presence\src\presence\presence_event_bus.py:13: class PresenceEventBus:
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\presence\src\presence\presence_event_bus.py:73: def emit_state(
+C:\Users\cdi40\Desktop\nexus\dist\NEXUS-Portable\resources\nexus-runtime\packages\presence\src\presence\presence_service.py:12: Convierte el estado observable de WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\bootstrap\src\bootstrap\bootstrap.py:68: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\bootstrap\src\bootstrap\bootstrap.py:159: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:5: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:30: from presence.presence_event_bus import PresenceEventBus
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:86: memory: WorkingMemory | None = None,
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:130: else WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:228: self._presence_events = PresenceEventBus()
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:239: def memory(self) -> WorkingMemory:
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:241: Expone la WorkingMemory del Engine.
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:286: def presence_events(self) -> PresenceEventBus:
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:294: return self._presence_events
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:603: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:637: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:680: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:726: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:798: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:813: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:863: self._presence_events.emit_state("completed", message=message, data={"action": "documents.write_file", "success": True})
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:883: self._presence_events.emit_state("completed", message=message, data={"action": "tasks.create", "success": True})
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1011: self._presence_events.emit_state("idle", message=message, data={"action": "system.unsupported_operation", "success": False})
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1014: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1023: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1045: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1079: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1176: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1281: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1359: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1456: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1481: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1709: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\src\engine\engine.py:1720: self._presence_events.emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\engine\tests\test_engine.py:37: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\engine\tests\test_engine.py:39: working_memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\__init__.py:2: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\__init__.py:6: "WorkingMemory",
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\context_builder.py:7: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\context_builder.py:76: memory: WorkingMemory,
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\context_builder.py:601: La estructura actual de WorkingMemory registra:
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\episode_memory.py:11: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\episode_memory.py:17: WorkingMemory remains the short-lived session buffer. When ``db_path`` is
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\episode_memory.py:27: memory: WorkingMemory,
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\state_history.py:5: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\state_history.py:11: execution_result almacenados en WorkingMemory.
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\state_history.py:48: memory: WorkingMemory,
+C:\Users\cdi40\Desktop\nexus\packages\memory\src\memory\working_memory.py:9: class WorkingMemory:
+C:\Users\cdi40\Desktop\nexus\packages\memory\tests\test_episode_memory_persistence.py:3: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\memory\tests\test_episode_memory_persistence.py:8: first = EpisodeMemory(WorkingMemory(), db_path=db_path)
+C:\Users\cdi40\Desktop\nexus\packages\memory\tests\test_episode_memory_persistence.py:21: reopened = EpisodeMemory(WorkingMemory(), db_path=db_path)
+C:\Users\cdi40\Desktop\nexus\packages\memory\tests\test_episode_memory_persistence.py:35: memory = EpisodeMemory(WorkingMemory(), db_path=db_path)
+C:\Users\cdi40\Desktop\nexus\packages\memory\tests\test_episode_memory_persistence.py:41: reopened = EpisodeMemory(WorkingMemory(), db_path=db_path)
+C:\Users\cdi40\Desktop\nexus\packages\memory\tests\test_episode_memory_persistence.py:53: working = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\packages\planner\src\planner\context_builder.py:8: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\planner\src\planner\context_builder.py:22: - WorkingMemory
+C:\Users\cdi40\Desktop\nexus\packages\planner\src\planner\context_builder.py:73: memory: WorkingMemory,
+C:\Users\cdi40\Desktop\nexus\packages\planner\src\planner\intent_provider.py:27: de la WorkingMemory para resolver referencias
+C:\Users\cdi40\Desktop\nexus\packages\presence\src\presence\__init__.py:2: from .presence_event_bus import PresenceEventBus
+C:\Users\cdi40\Desktop\nexus\packages\presence\src\presence\__init__.py:7: "PresenceEventBus",
+C:\Users\cdi40\Desktop\nexus\packages\presence\src\presence\presence_event_bus.py:13: class PresenceEventBus:
+C:\Users\cdi40\Desktop\nexus\packages\presence\src\presence\presence_event_bus.py:73: def emit_state(
+C:\Users\cdi40\Desktop\nexus\packages\presence\src\presence\presence_service.py:12: Convierte el estado observable de WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_closed_cognitive_cycle.py:6: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_closed_cognitive_cycle.py:216: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_assistant.py:9: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_assistant.py:60: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_assistant.py:95: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_assistant.py:145: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_providers.py:4: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_providers.py:15: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_providers.py:54: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_semantic.py:3: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_semantic.py:10: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_semantic.py:31: working_memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_semantic.py:72: working_memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_semantic.py:104: working_memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_context_builder_semantic.py:133: working_memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_core_regression.py:374: # WorkingMemory expone count(), no __len__().
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_assistant_context.py:8: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_assistant_context.py:59: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:6: from memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:156: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:206: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:260: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:302: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:353: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:366: "Verification must be stored in WorkingMemory.",
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:409: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:463: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:522: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_engine_evidence_integration.py:582: memory=WorkingMemory(),
+C:\Users\cdi40\Desktop\nexus\tests\test_episode_memory.py:4: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_episode_memory.py:18: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_episode_query_engine.py:1: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_episode_query_engine.py:11: memory = WorkingMemory()
+C:\Users\cdi40\Desktop\nexus\tests\test_query_episode_action.py:3: from memory.working_memory import WorkingMemory
+C:\Users\cdi40\Desktop\nexus\tests\test_query_episode_action.py:36: memory = WorkingMemory()

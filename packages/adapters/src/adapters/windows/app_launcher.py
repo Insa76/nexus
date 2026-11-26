@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import ntpath
 import subprocess
 import time
 import threading
@@ -108,7 +109,7 @@ class WindowsAppLauncher:
 
     @staticmethod
     def _launch(executable: str) -> bool:
-        if os.path.isabs(executable):
+        if ntpath.isabs(executable):
             if not os.path.exists(executable):
                 return False
             command = [executable]

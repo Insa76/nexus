@@ -1,3 +1,4 @@
+import { apiFetch, apiUrl } from "../apiClient";
 
 import type {
   NexusPresenceEvent,
@@ -14,12 +15,12 @@ export interface PresenceAdapter {
 }
 
 const PRESENCE_API_URL =
-  "http://127.0.0.1:8765/api/presence";
+  apiUrl("/presence");
 
 const PRESENCE_EVENTS_URL =
-  "http://127.0.0.1:8765/api/presence/events";
+  apiUrl("/presence/events");
 
-const POLL_INTERVAL_MS = 1000;
+const POLL_INTERVAL_MS = 5000;
 
 const initialPresence: NexusPresenceStateModel = {
   state: "idle",
@@ -52,9 +53,7 @@ class HttpPresenceAdapter implements PresenceAdapter {
 
   private sseConnected = false;
 
-  private currentCycleStartedAt: string | null = null;
-
-  private currentCycleEvents: NexusPresenceEvent[] = [];
+  private liveEvents: NexusPresenceEvent[] = [];
 
   getCurrentState(): NexusPresenceStateModel {
     return this.state;
@@ -95,6 +94,7 @@ class HttpPresenceAdapter implements PresenceAdapter {
     try {
       const eventSource = new EventSource(
         PRESENCE_EVENTS_URL,
+        { withCredentials: true },
       );
 
       this.eventSource = eventSource;
@@ -161,10 +161,6 @@ class HttpPresenceAdapter implements PresenceAdapter {
         payload.timestamp ??
         new Date().toISOString();
 
-      if (state === "listening") {
-        this.startNewCycle(timestamp);
-      }
-
       const presenceEvent: NexusPresenceEvent = {
         id: `sse-${Date.now()}-${Math.random()
           .toString(36)
@@ -175,12 +171,18 @@ class HttpPresenceAdapter implements PresenceAdapter {
         data: payload.data,
       };
 
-      this.addCurrentCycleEvent(presenceEvent);
+      this.liveEvents = this.mergePresenceEvents(
+        this.liveEvents,
+        [presenceEvent],
+      );
 
       this.state = {
         ...this.state,
         state,
-        events: this.currentCycleEvents,
+        events: this.mergePresenceEvents(
+          this.state.events,
+          [presenceEvent],
+        ),
       };
 
       this.emit();
@@ -192,33 +194,39 @@ class HttpPresenceAdapter implements PresenceAdapter {
         void this.refresh();
       }
     } catch {
-      // Un evento SSE inválido no debe interrumpir el adapter.
+      // Un evento SSE invÃ¡lido no debe interrumpir el adapter.
     }
   }
 
-  private startNewCycle(timestamp: string): void {
-    this.currentCycleStartedAt = timestamp;
-    this.currentCycleEvents = [];
-  }
+  private mergePresenceEvents(
+    existing: NexusPresenceEvent[],
+    incoming: NexusPresenceEvent[],
+  ): NexusPresenceEvent[] {
+    const merged = new Map<string, NexusPresenceEvent>();
 
-  private addCurrentCycleEvent(
-    event: NexusPresenceEvent,
-  ): void {
-    const exists = this.currentCycleEvents.some(
-      (existing) =>
-        existing.timestamp === event.timestamp &&
-        existing.type === event.type &&
-        existing.message === event.message,
-    );
+    for (const event of [...existing, ...incoming]) {
+      const key = JSON.stringify([
+        event.type,
+        event.timestamp,
+        event.message ?? null,
+        event.data ?? null,
+      ]);
 
-    if (exists) {
-      return;
+      if (!merged.has(key)) {
+        merged.set(key, event);
+      }
     }
 
-    this.currentCycleEvents = [
-      ...this.currentCycleEvents,
-      event,
-    ];
+    return [...merged.values()].sort((left, right) => {
+      const leftTime = Date.parse(left.timestamp);
+      const rightTime = Date.parse(right.timestamp);
+
+      if (Number.isNaN(leftTime) || Number.isNaN(rightTime)) {
+        return 0;
+      }
+
+      return leftTime - rightTime;
+    });
   }
 
   private normalizeState(
@@ -250,9 +258,11 @@ class HttpPresenceAdapter implements PresenceAdapter {
       return;
     }
 
-    this.pollTimer = setInterval(() => {
-      void this.refresh();
-    }, POLL_INTERVAL_MS);
+    this.pollTimer = window.setInterval(() => {
+    if (!this.sseConnected) {
+        this.refresh();
+    }
+  }, POLL_INTERVAL_MS);
   }
 
   private stopPolling(): void {
@@ -273,7 +283,7 @@ class HttpPresenceAdapter implements PresenceAdapter {
     this.refreshing = true;
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         PRESENCE_API_URL,
         {
           method: "GET",
@@ -310,8 +320,8 @@ class HttpPresenceAdapter implements PresenceAdapter {
 
       this.emit();
     } catch {
-      // Conservamos el último estado real recibido.
-      // Nunca inventamos una ejecución exitosa.
+      // Conservamos el Ãºltimo estado real recibido.
+      // Nunca inventamos una ejecuciÃ³n exitosa.
     } finally {
       this.refreshing = false;
     }
@@ -335,56 +345,10 @@ class HttpPresenceAdapter implements PresenceAdapter {
   private resolveSnapshotEvents(
     nextState: NexusPresenceStateModel,
   ): NexusPresenceEvent[] {
-    if (this.currentCycleStartedAt !== null) {
-      return this.currentCycleEvents;
-    }
-
-    return this.filterToLatestSnapshotCycle(nextState);
-  }
-
-  private filterToLatestSnapshotCycle(
-    presence: NexusPresenceStateModel,
-  ): NexusPresenceEvent[] {
-    if (presence.events.length === 0) {
-      return [];
-    }
-
-    const requestTimestamp =
-      presence.request?.timestamp;
-
-    if (requestTimestamp) {
-      const requestTime = Date.parse(requestTimestamp);
-
-      if (!Number.isNaN(requestTime)) {
-        return presence.events.filter((event) => {
-          const eventTime = Date.parse(event.timestamp);
-
-          if (Number.isNaN(eventTime)) {
-            return true;
-          }
-
-          return eventTime >= requestTime;
-        });
-      }
-    }
-
-    let latestRequestIndex = -1;
-
-    for (
-      let index = 0;
-      index < presence.events.length;
-      index += 1
-    ) {
-      if (presence.events[index].type === "request") {
-        latestRequestIndex = index;
-      }
-    }
-
-    if (latestRequestIndex >= 0) {
-      return presence.events.slice(latestRequestIndex);
-    }
-
-    return presence.events;
+    return this.mergePresenceEvents(
+      nextState.events,
+      this.liveEvents,
+    );
   }
 
   private shouldAcceptSnapshot(

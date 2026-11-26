@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from planner.intent import Intent
@@ -54,27 +55,64 @@ class HybridIntentProvider(IntentProvider):
             "",
             text.lower().strip(),
         )
+        normalized = "".join(
+            character
+            for character in unicodedata.normalize("NFKD", normalized)
+            if not unicodedata.combining(character)
+        )
 
-        greetings = {
-            "hola",
-            "hola nexus",
-            "buenas",
-            "buen día",
-            "buen dia",
-            "buenos días",
-            "buenos dias",
-            "buenas tardes",
-            "buenas noches",
-            "hey",
-            "qué tal",
-            "que tal",
-        }
+        # Las preguntas sobre la identidad y las funciones de NEXUS son
+        # solicitudes conversacionales válidas, no acciones del sistema.
+        # Se resuelven de forma determinista para evitar que el prompt de
+        # selección de herramientas las clasifique como system.unknown.
+        about_nexus_patterns = (
+            r"\bquien\s+(?:sos|eres)\b",
+            r"\bque\s+(?:podes|puedes)\s+hacer(?:\s+(?:vos|como\s+asistente|como\s+nexus))?$",
+            r"\bpara\s+que\s+servis\b",
+            r"\bque\s+es\s+nexus\b",
+            r"\bcomo\s+funcionas\b",
+            r"\bpresentate\b",
+            r"\bcontame\s+(?:sobre|de)\s+vos\b",
+            r"\bque\s+funciones\s+tenes\b",
+        )
 
-        if normalized in greetings:
+        if any(
+            re.search(pattern, normalized, re.IGNORECASE)
+            for pattern in about_nexus_patterns
+        ):
             return Intent(
-                action="system.unknown",
-                confidence=0.0,
-                parameters={},
+                action="system.about_nexus",
+                confidence=1.0,
+                parameters={"conversation_kind": "about"},
+                original_text=text,
+            )
+
+        # Conversación básica y comprobación de presencia: estas frases no
+        # representan órdenes para el sistema y no deben depender de Ollama.
+        greeting_patterns = (
+            r"^(?:hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hey|que tal)(?:\s+nexus)?$",
+            r"^(?:hola|buenas|hey)(?:\s+nexus)?[.! ]+.+$",
+        )
+        status_patterns = (
+            r"\b(?:estas|esta)\s+(?:operativo|operativa|activo|activa|funcionando|disponible|en linea)\b",
+            r"\b(?:segu[ií]s|sigues)\s+(?:ahi|activo|activa|funcionando)\b",
+            r"\b(?:me\s+)?(?:escuchas|escuchas\s+bien|oyes)\b",
+            r"\b(?:todo\s+bien|estas\s+listo|estas\s+preparado)\b",
+        )
+
+        if any(re.search(pattern, normalized, re.IGNORECASE) for pattern in status_patterns):
+            return Intent(
+                action="system.about_nexus",
+                confidence=1.0,
+                parameters={"conversation_kind": "status"},
+                original_text=text,
+            )
+
+        if any(re.search(pattern, normalized, re.IGNORECASE) for pattern in greeting_patterns):
+            return Intent(
+                action="system.about_nexus",
+                confidence=1.0,
+                parameters={"conversation_kind": "greeting"},
                 original_text=text,
             )
 

@@ -30,49 +30,78 @@ class PresenceService:
 
         entries = self._memory.all()
 
-        request = self._latest_data(
-            entries,
-            "user_request",
+        # Cada solicitud inicia un ciclo nuevo. Los datos cognitivos
+        # y los resultados deben resolverse dentro de ese ciclo para
+        # no reutilizar la decisión o ejecución de una solicitud anterior.
+        latest_request_index = -1
+        for index in range(len(entries) - 1, -1, -1):
+            if getattr(entries[index], "type", None) == "user_request":
+                latest_request_index = index
+                break
+
+        cycle_entries = (
+            entries[latest_request_index:]
+            if latest_request_index >= 0
+            else entries
         )
 
+        request = self._latest_data(
+            cycle_entries,
+            "user_request",
+        )
+        request_entry = (
+            entries[latest_request_index]
+            if latest_request_index >= 0
+            else None
+        )
+        request_timestamp = (
+            getattr(request_entry, "timestamp", None)
+            if request_entry is not None
+            else None
+        )
+        if isinstance(request_timestamp, datetime):
+            request_timestamp = request_timestamp.isoformat()
+        elif request_timestamp is not None:
+            request_timestamp = str(request_timestamp)
+
         context = self._latest_data(
-            entries,
+            cycle_entries,
             "cognitive_context",
         )
 
         intent = self._latest_data(
-            entries,
+            cycle_entries,
             "intent",
         )
 
         decision = self._latest_data(
-            entries,
+            cycle_entries,
             "decision",
         )
 
         objective = self._latest_data(
-            entries,
+            cycle_entries,
             "objective",
         )
 
         plan = self._latest_data(
-            entries,
+            cycle_entries,
             "plan_final",
         )
 
         if plan is None:
             plan = self._latest_data(
-                entries,
+                cycle_entries,
                 "plan",
             )
 
         execution_result = self._latest_data(
-            entries,
+            cycle_entries,
             "execution_result",
         )
 
         verification = self._latest_data(
-            entries,
+            cycle_entries,
             "verification",
         )
 
@@ -85,7 +114,10 @@ class PresenceService:
 
         return {
             "state": state,
-            "request": self._build_request(request),
+            "request": self._build_request(
+                request,
+                request_timestamp=request_timestamp,
+            ),
             "context": self._safe_value(context),
             "intent": self._build_intent(intent),
             "decision": self._build_decision(decision),
@@ -97,6 +129,8 @@ class PresenceService:
             ),
             "verification": self._build_verification(
                 verification,
+                decision=decision,
+                execution_result=execution_result,
             ),
             "memory": self._build_memory(
                 entries,
@@ -122,37 +156,38 @@ class PresenceService:
         verification: dict[str, Any] | None,
     ) -> str:
 
-        if not intent:
+        if not intent and not execution_result:
             return "idle"
+
+        # El resultado del ciclo actual tiene prioridad sobre la decisión.
+        # Una respuesta conversacional o una operación cognitiva puede
+        # completarse correctamente sin ejecutar una acción del sistema.
+        if execution_result is not None:
+            if not execution_result.get("success", False):
+                return "failed"
+
+            requires_execution = bool(
+                decision and decision.get("requires_execution", False)
+            )
+
+            if not requires_execution:
+                return "completed"
+
+            if not verification:
+                return "verifying"
+
+            if not verification.get("verified", False):
+                return "failed"
+
+            return "completed"
 
         if not decision:
             return "understanding"
 
-        if not decision.get(
-            "requires_execution",
-            False,
-        ):
+        if not decision.get("requires_execution", False):
             return "needs_confirmation"
 
-        if not execution_result:
-            return "executing"
-
-        if not execution_result.get(
-            "success",
-            False,
-        ):
-            return "failed"
-
-        if not verification:
-            return "verifying"
-
-        if not verification.get(
-            "verified",
-            False,
-        ):
-            return "failed"
-
-        return "completed"
+        return "executing"
 
     # ---------------------------------------------------------
     # REQUEST
@@ -161,17 +196,23 @@ class PresenceService:
     def _build_request(
         self,
         data: dict[str, Any] | None,
+        request_timestamp: str | None = None,
     ) -> dict[str, Any] | None:
 
         if data is None:
             return None
 
-        return {
+        request = {
             "text": data.get(
                 "text",
                 "",
             ),
         }
+
+        if request_timestamp is not None:
+            request["timestamp"] = request_timestamp
+
+        return request
 
     # ---------------------------------------------------------
     # INTENT
@@ -366,25 +407,20 @@ class PresenceService:
         if data is None:
             return None
 
+        message = data.get("message")
+        message = message if isinstance(message, str) else None
+        success = bool(data.get("success"))
+
         return {
-            "status": (
-                "completed"
-                if data.get("success")
-                else "failed"
-            ),
+            "status": "completed" if success else "failed",
             "action": (
                 intent.get("action")
                 if intent
                 else None
             ),
-            "result": self._safe_value(
-                data.get("output")
-            ),
-            "error": (
-                data.get("message")
-                if not data.get("success")
-                else None
-            ),
+            "result": self._safe_value(data.get("output")),
+            "message": message,
+            "error": message if not success else None,
         }
 
     # ---------------------------------------------------------
@@ -394,9 +430,28 @@ class PresenceService:
     def _build_verification(
         self,
         data: dict[str, Any] | None,
+        *,
+        decision: dict[str, Any] | None = None,
+        execution_result: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
 
+        requires_execution = bool(
+            decision and decision.get("requires_execution", False)
+        )
+
         if data is None:
+            if execution_result is not None and not requires_execution:
+                return {
+                    "status": "not_required",
+                    "confidence": None,
+                    "message": "No system action required verification.",
+                }
+            if decision is not None and not requires_execution:
+                return {
+                    "status": "not_required",
+                    "confidence": None,
+                    "message": "No system action was executed.",
+                }
             return None
 
         verified = data.get(

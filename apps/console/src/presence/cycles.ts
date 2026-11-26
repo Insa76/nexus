@@ -28,24 +28,22 @@ export type CognitiveCycle = {
 function getCycleStatus(
   events: CognitiveCycleEvent[],
 ): CognitiveCycleStatus {
-  const lastEvent = events[events.length - 1];
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const type = events[index].type;
 
-  if (!lastEvent) {
-    return "active";
-  }
+    if (
+      type === "failed" ||
+      type === "verification_failure" ||
+      type === "error"
+    ) {
+      return "failed";
+    }
 
-  if (
-    lastEvent.type === "verification_failure" ||
-    lastEvent.type === "failed"
-  ) {
-    return "failed";
-  }
+    if (type === "completed" || type === "episode") {
+      return "completed";
+    }
 
-  if (
-    lastEvent.type === "episode" ||
-    lastEvent.type === "completed"
-  ) {
-    return "completed";
+    // idle y needs_confirmation no cierran un ciclo cognitivo.
   }
 
   return "active";
@@ -66,10 +64,15 @@ function createCycle(
     request?.timestamp ??
     events[0].timestamp;
 
-  const lastEvent =
-    events[events.length - 1];
-
   const status = getCycleStatus(events);
+  const terminalEvent = [...events].reverse().find(
+    (event) =>
+      event.type === "completed" ||
+      event.type === "episode" ||
+      event.type === "failed" ||
+      event.type === "verification_failure" ||
+      event.type === "error",
+  );
 
   return {
     id: request?.id ?? events[0].id,
@@ -77,7 +80,7 @@ function createCycle(
     endedAt:
       status === "active"
         ? undefined
-        : lastEvent.timestamp,
+        : terminalEvent?.timestamp,
     request,
     events,
     status,

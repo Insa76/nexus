@@ -5,7 +5,14 @@ import re
 from typing import Any
 
 import httpx
-from ollama import AsyncClient, RequestError
+
+try:
+    from ollama import AsyncClient, RequestError
+except ImportError:  # Optional provider dependency; rules remain usable offline.
+    AsyncClient = None
+
+    class RequestError(Exception):
+        pass
 
 from planner.intent import Intent
 from planner.intent_provider import IntentProvider
@@ -358,6 +365,9 @@ SOLICITUD DEL USUARIO:
 
 {text}
 """
+
+        if AsyncClient is None:
+            return self._unknown(text)
 
         try:
             async with asyncio.timeout(self.REQUEST_TIMEOUT_SECONDS):

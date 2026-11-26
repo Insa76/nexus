@@ -22,6 +22,11 @@ def test_router_reports_available_cognitive_operations():
             operation="find_relevant",
             action="documents.find_relevant",
         ),
+        CognitiveCapabilityOperation(
+            capability="documents",
+            operation="write_file",
+            action="documents.write_file",
+        ),
     )
 
 

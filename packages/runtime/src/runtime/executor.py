@@ -28,6 +28,9 @@ class Executor:
         start = time.perf_counter()
 
         result = ExecutionResult()
+        execution_store = getattr(self.runtime, "execution_store", None)
+        if execution_store is not None:
+            execution_store.begin(context)
 
         #
         # Verificar infraestructura de ejecución.
@@ -48,6 +51,8 @@ class Executor:
             result.execution_time = (
                 time.perf_counter() - start
             )
+            if execution_store is not None:
+                execution_store.finish(context, success=False)
 
             return result
 
@@ -159,6 +164,13 @@ class Executor:
 
             context.current_step = step_index
 
+            # Persistimos RUNNING antes de invocar la acción.
+            step = context.plan.steps[step_index]
+            step.status = StepStatus.RUNNING
+            context.objective.status = ObjectiveStatus.RUNNING
+            if execution_store is not None:
+                execution_store.checkpoint(context)
+
             #
             # ActionManager ejecuta el step.
             #
@@ -166,6 +178,8 @@ class Executor:
             await self.runtime.action_manager.execute(
                 context
             )
+            if execution_store is not None:
+                execution_store.checkpoint(context)
 
             #
             # Si la ejecución produjo un error,
@@ -265,6 +279,9 @@ class Executor:
         result.execution_time = (
             time.perf_counter() - start
         )
+
+        if execution_store is not None:
+            execution_store.finish(context, success=result.success)
 
         return result
 

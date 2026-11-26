@@ -54,6 +54,7 @@ def test_document_services_exposes_text_format():
 
     assert services.format_ingestion_service.supported_content_types() == [
         "text/plain",
+        "text/markdown",
     ]
 
 def test_document_services_build_ingestion_record_store():
@@ -138,3 +139,30 @@ def test_document_context_access_uses_shared_document_access():
     )
 
     assert result.documents == (document,)
+
+
+def test_document_services_registers_markdown_reader_and_ingestor():
+    services = build_document_services()
+
+    assert services.format_reader_registry.supports("text/markdown")
+    assert "text/markdown" in services.ingestion_service.supported_content_types()
+
+
+def test_document_services_can_ingest_markdown_and_preserve_content_type(tmp_path):
+    source = tmp_path / "guide.md"
+    source.write_text("# NEXUS\n\nContenido en **Markdown**.", encoding="utf-8")
+    services = build_document_services()
+    artifact = DocumentArtifact.create(location=f"local:{source}")
+    services.document_service.add_artifact(artifact)
+    document = services.document_service.create_document(
+        name="guide.md",
+        mime_type="text/markdown",
+        source=f"local:{source}",
+        artifact_id=artifact.id,
+    )
+
+    result = services.document_service.ingest_with_validation(document)
+
+    assert result.content.content_type == "text/markdown"
+    assert result.content.text == "# NEXUS\n\nContenido en **Markdown**."
+    assert result.document.content_id == result.content.id

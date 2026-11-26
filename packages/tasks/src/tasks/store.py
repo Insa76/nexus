@@ -1,36 +1,36 @@
 from __future__ import annotations
 
+from pathlib import Path
 from tasks.models import Task
+from shared.sqlite_dataclass_store import SQLiteDataclassStore
 
 
 class TaskStore:
-    """In-memory store for assistant tasks."""
+    """SQLite-backed task repository; defaults to in-memory for isolated tests."""
 
-    def __init__(self) -> None:
-        self._tasks: dict[str, Task] = {}
+    def __init__(self, db_path: str | Path | None = None) -> None:
+        self._store = SQLiteDataclassStore(Task, "assistant_tasks", db_path)
 
     def add(self, task: Task) -> Task:
-        self._tasks[task.id] = task
-        return task
+        return self._store.add(task)
 
     def get(self, task_id: str) -> Task | None:
-        return self._tasks.get(task_id)
+        return self._store.get(task_id)
 
     def list(self) -> list[Task]:
-        return list(self._tasks.values())
+        return self._store.list()
 
     def update(self, task: Task) -> Task:
-        if task.id not in self._tasks:
-            raise KeyError(f"Task not found: {task.id}")
-
-        self._tasks[task.id] = task
-        return task
+        return self._store.update(task)
 
     def remove(self, task_id: str) -> Task | None:
-        return self._tasks.pop(task_id, None)
+        return self._store.remove(task_id)
 
     def clear(self) -> None:
-        self._tasks.clear()
+        self._store.clear()
 
     def count(self) -> int:
-        return len(self._tasks)
+        return self._store.count()
+
+    def close(self) -> None:
+        self._store.close()

@@ -1,0 +1,777 @@
+===== FRONTEND: APP.TSX =====
+
+===== LINEAS 1600 A 1760 =====
+1600:   const [presence, setPresence] =
+1601:     useState<NexusPresenceStateModel>(
+1602:       presenceAdapter.getCurrentState(),
+1603:     );
+1604: 
+1605:   const [command, setCommand] = useState("");
+1606: 
+1607:   const [isSubmitting, setIsSubmitting] =
+1608:     useState(false);
+1609: 
+1610:   const [commandError, setCommandError] =
+1611:     useState<string | null>(null);
+1612: 
+1613:   const [voiceActive, setVoiceActive] = useState(false);
+1614:   const [voiceDraft, setVoiceDraft] = useState("");
+1615:   const [voiceMessage, setVoiceMessage] = useState("");
+1616: 
+1617:   const [selectedTimelineEventId, setSelectedTimelineEventId] =
+1618:     useState<string | null>(null);
+1619: 
+1620:   /*
+1621:    * ============================================================
+1622:    * 9.19 — COGNITIVE CYCLE HISTORY
+1623:    * ============================================================
+1624:    */
+1625: 
+1626:   const [selectedHistoryCycleId, setSelectedHistoryCycleId] =
+1627:     useState<string | null>(null);
+1628: 
+1629:   /*
+1630:    * ============================================================
+1631:    * 9.19D — CYCLE COMPARISON
+1632:    *
+1633:    * Compara dos ciclos históricos sin alterar sus eventos ni
+1634:    * ejecutar ninguna acción.
+1635:    * ============================================================
+1636:    */
+1637: 
+1638:   const [comparisonLeftCycleId, setComparisonLeftCycleId] =
+1639:     useState<string | null>(null);
+1640: 
+1641:   const [comparisonRightCycleId, setComparisonRightCycleId] =
+1642:     useState<string | null>(null);
+1643: 
+1644:   /*
+1645:    * ============================================================
+1646:    * 9.19F — INSIGHT TRACE
+1647:    *
+1648:    * Selecciona un insight y hace visible la evidencia concreta
+1649:    * que lo originó dentro de la comparación.
+1650:    * ============================================================
+1651:    */
+1652: 
+1653:   const [selectedInsightId, setSelectedInsightId] =
+1654:     useState<string | null>(null);
+1655: 
+1656:   /*
+1657:    * ============================================================
+1658:    * 9.19G — INSIGHT LEARNING CANDIDATE
+1659:    *
+1660:    * Registra en la sesión un insight como candidato de aprendizaje.
+1661:    * No persiste conocimiento ni modifica el razonamiento.
+1662:    * ============================================================
+1663:    */
+1664: 
+1665:   const [learningCandidate, setLearningCandidate] =
+1666:     useState<InsightLearningCandidate | null>(null);
+1667: 
+1668:   const [learningCandidates, setLearningCandidates] =
+1669:     useState<InsightLearningCandidate[]>(() => loadLearningCandidates());
+1670: 
+1671:   /*
+1672:    * ============================================================
+1673:    * 9.19C — HISTORICAL CYCLE REPLAY
+1674:    *
+1675:    * Reproduce únicamente los eventos almacenados del ciclo
+1676:    * histórico seleccionado. Nunca ejecuta acciones ni publica
+1677:    * nuevos eventos en Presence.
+1678:    * ============================================================
+1679:    */
+1680: 
+1681:   const [historyReplayActive, setHistoryReplayActive] =
+1682:     useState(false);
+1683: 
+1684:   const [historyReplayPlaying, setHistoryReplayPlaying] =
+1685:     useState(false);
+1686: 
+1687:   const [historyReplayIndex, setHistoryReplayIndex] =
+1688:     useState(0);
+1689: 
+1690:   const historyReplayTimerRef =
+1691:     useRef<number | null>(null);
+1692: 
+1693:   function stopHistoryReplayTimer(): void {
+1694:     if (historyReplayTimerRef.current !== null) {
+1695:       window.clearTimeout(historyReplayTimerRef.current);
+1696:       historyReplayTimerRef.current = null;
+1697:     }
+1698:   }
+1699: 
+1700:   function resetHistoryReplay(): void {
+1701:     stopHistoryReplayTimer();
+1702:     setHistoryReplayPlaying(false);
+1703:     setHistoryReplayActive(false);
+1704:     setHistoryReplayIndex(0);
+1705:   }
+1706: 
+1707:   /*
+1708:    * ============================================================
+1709:    * 9.17 — COGNITIVE FOCUS AUTO-FOLLOW
+1710:    *
+1711:    * focusManualSelection:
+1712:    *   true  -> usuário assumiu controle manual do Focus.
+1713:    *
+1714:    * focusAutoFollow:
+1715:    *   true  -> o Focus pode acompanhar um ciclo novo.
+1716:    *
+1717:    * autoFollowTimerRef:
+1718:    *   controla uma única reprodução do ciclo.
+1719:    *
+1720:    * Não usamos setInterval.
+1721:    * ============================================================
+1722:    */
+1723: 
+1724:   const [focusManualSelection, setFocusManualSelection] =
+1725:     useState(false);
+1726: 
+1727:   const [focusAutoFollow, setFocusAutoFollow] =
+1728:     useState(true);
+1729: 
+1730:   const autoFollowTimerRef =
+1731:     useRef<number | null>(null);
+1732: 
+1733:   const autoFollowCycleRef =
+1734:     useRef<string | null>(null);
+1735: 
+1736:   /*
+1737:    * ============================================================
+1738:    * 9.18 — COGNITIVE FOCUS REPLAY
+1739:    *
+1740:    * Replay recorre el último ciclo ya aislado por Timeline.
+1741:    * No genera eventos ni ejecuta nuevamente ninguna acción.
+1742:    * ============================================================
+1743:    */
+1744: 
+1745:   const [replayActive, setReplayActive] =
+1746:     useState(false);
+1747: 
+1748:   const [replayPlaying, setReplayPlaying] =
+1749:     useState(false);
+1750: 
+1751:   const [replayIndex, setReplayIndex] =
+1752:     useState(0);
+1753: 
+1754:   const replayTimerRef =
+1755:     useRef<number | null>(null);
+1756: 
+1757:   function stopReplayTimer(): void {
+1758:     if (replayTimerRef.current !== null) {
+1759:       window.clearTimeout(replayTimerRef.current);
+1760:       replayTimerRef.current = null;
+
+===== LINEAS 1850 A 1900 =====
+1850:   async function stopVoice(): Promise<void> {
+1851:     try {
+1852:       const response = await apiFetch("http://127.0.0.1:8765/api/voice/stop", {
+1853:         method: "POST",
+1854:         headers: { Accept: "application/json" },
+1855:       });
+1856:       const payload = await response.json().catch(() => null) as { success?: boolean; message?: string } | null;
+1857:       if (!response.ok || !payload?.success) {
+1858:         throw new Error(payload?.message || `No se pudo detener el micrófono (HTTP ${response.status}).`);
+1859:       }
+1860:       setVoiceMessage(payload.message || "Deteniendo reconocimiento de voz...");
+1861:     } catch (error) {
+1862:       setVoiceMessage(error instanceof Error ? error.message : "No se pudo detener el micrófono.");
+1863:     }
+1864:   }
+1865: 
+1866:   useEffect(() => {
+1867:     return presenceAdapter.subscribe(setPresence);
+1868:   }, []);
+1869: 
+1870:   const timeline = buildTimeline(presence);
+1871: 
+1872:   const cycleHistory = buildCycleHistory(presence);
+1873:   const historicalCycles = getHistoricalCycles(presence);
+1874:   const currentCycle = getCurrentCycle(presence);
+1875: 
+1876:   // Keep user selections when they remain valid; otherwise derive safe defaults.
+1877:   // This avoids synchronizing derived selection state through an effect.
+1878:   const comparisonLeftCycleIdInView =
+1879:     historicalCycles.length < 2
+1880:       ? null
+1881:       : historicalCycles.some((cycle) => cycle.id === comparisonLeftCycleId)
+1882:         ? comparisonLeftCycleId
+1883:         : historicalCycles[1]?.id ?? null;
+1884: 
+1885:   const comparisonRightCycleIdInView =
+1886:     historicalCycles.length < 2
+1887:       ? null
+1888:       : historicalCycles.some((cycle) => cycle.id === comparisonRightCycleId)
+1889:         ? comparisonRightCycleId
+1890:         : historicalCycles[0]?.id ?? null;
+1891: 
+1892:   const comparisonLeftCycle =
+1893:     historicalCycles.find(
+1894:       (cycle) => cycle.id === comparisonLeftCycleIdInView,
+1895:     ) ?? null;
+1896: 
+1897:   const comparisonRightCycle =
+1898:     historicalCycles.find(
+1899:       (cycle) => cycle.id === comparisonRightCycleIdInView,
+1900:     ) ?? null;
+
+===== LINEAS 2850 A 2920 =====
+2850:                       {selectedTimelineEventIndex +
+2851:                         1}{" "}
+2852:                       / {timeline.length}
+2853:                     </span>
+2854: 
+2855:                     <button
+2856:                       type="button"
+2857:                       className="timeline-focus-nav-button"
+2858:                       onClick={
+2859:                         selectNextTimelineEvent
+2860:                       }
+2861:                       disabled={
+2862:                         !canNavigateFocusNext
+2863:                       }
+2864:                       aria-label="Next cognitive event"
+2865:                     >
+2866:                       NEXT →
+2867:                     </button>
+2868:                   </div>
+2869:                 </div>
+2870:               )}
+2871:             </section>
+2872: 
+2873:             <section className="panel cycle-history-panel">
+2874:               <div className="panel-header">
+2875:                 <span>COGNITIVE CYCLES</span>
+2876: 
+2877:                 <span className="panel-indicator">
+2878:                   {cycleHistory.length} CYCLES
+2879:                 </span>
+2880:               </div>
+2881: 
+2882:               <div className="cycle-history-layout">
+2883:                 <div className="cycle-history-list">
+2884:                   <div className="cycle-history-current">
+2885:                     <span className="cycle-history-marker">●</span>
+2886: 
+2887:                     <div className="cycle-history-summary">
+2888:                       <span className="cycle-history-label">CURRENT</span>
+2889:                       <strong>
+2890:                         {getCycleRequestText(currentCycle)}
+2891:                       </strong>
+2892:                       <small>
+2893:                         {currentCycle?.eventCount ?? timeline.length} EVENTS · {
+2894:                           currentCycle?.status.toUpperCase() ??
+2895:                           presence.state.toUpperCase()
+2896:                         } · {formatTime(currentCycle?.startedAt)}
+2897:                       </small>
+2898:                     </div>
+2899:                   </div>
+2900: 
+2901:                   {historicalCycles.length === 0 ? (
+2902:                     <div className="cycle-history-empty">
+2903:                       No previous cognitive cycles.
+2904:                     </div>
+2905:                   ) : (
+2906:                     historicalCycles
+2907:                       .slice()
+2908:                       .reverse()
+2909:                       .map((cycle) => {
+2910:                         const isSelected =
+2911:                           selectedHistoryCycleId === cycle.id;
+2912: 
+2913:                         return (
+2914:                           <button
+2915:                             key={cycle.id}
+2916:                             type="button"
+2917:                             className={`cycle-history-item${
+2918:                               isSelected
+2919:                                 ? " cycle-history-selected"
+2920:                                 : ""
+
+===== LINEAS 3090 A 3170 =====
+3090:                     <div className="cycle-history-detail-events">
+3091:                       {selectedHistoryCycle.events.map(
+3092:                         (event, index) => {
+3093:                           const replaySelected =
+3094:                             historyReplayActive &&
+3095:                             historyReplayIndex === index;
+3096: 
+3097:                           return (
+3098:                             <button
+3099:                               type="button"
+3100:                               key={event.id}
+3101:                               className={`cycle-history-event${
+3102:                                 replaySelected
+3103:                                   ? " cycle-history-event-selected"
+3104:                                   : ""
+3105:                               }`}
+3106:                               onClick={() => {
+3107:                                 stopHistoryReplayTimer();
+3108:                                 setHistoryReplayActive(true);
+3109:                                 setHistoryReplayPlaying(false);
+3110:                                 setHistoryReplayIndex(index);
+3111:                               }}
+3112:                               aria-pressed={replaySelected}
+3113:                             >
+3114:                               <span>
+3115:                                 {String(index + 1).padStart(2, "0")}
+3116:                               </span>
+3117:                               <strong>
+3118:                                 {eventLabel(
+3119:                                   event.type,
+3120:                                   event.message,
+3121:                                 )}
+3122:                               </strong>
+3123:                               <small>
+3124:                                 {formatTime(event.timestamp)}
+3125:                               </small>
+3126:                             </button>
+3127:                           );
+3128:                         },
+3129:                       )}
+3130:                     </div>
+3131:                   </div>
+3132:                 )}
+3133:               </div>
+3134:             </section>
+3135: 
+3136:             <section className="panel cycle-comparison-panel">
+3137:               {/*
+3138:                * 9.19F — INSIGHT TRACE
+3139:                * Los insights pueden señalar directamente las
+3140:                * dimensiones que los sustentan.
+3141:                */}
+3142:               <div className="panel-header">
+3143:                 <span>COGNITIVE CYCLE COMPARISON</span>
+3144:                 <span className="panel-indicator">
+3145:                   {historicalCycles.length >= 2
+3146:                     ? `${comparisonChangedCount} CHANGED`
+3147:                     : "NEEDS 2 CYCLES"}
+3148:                 </span>
+3149:               </div>
+3150: 
+3151:               {historicalCycles.length < 2 ? (
+3152:                 <div className="cycle-comparison-empty">
+3153:                   At least two historical cognitive cycles are required
+3154:                   for comparison.
+3155:                 </div>
+3156:               ) : (
+3157:                 <div className="cycle-comparison-content">
+3158:                   <div className="cycle-comparison-selectors">
+3159:                     <label className="cycle-comparison-selector">
+3160:                       <span>CYCLE A</span>
+3161:                       <select
+3162:                         value={comparisonLeftCycleIdInView ?? ""}
+3163:                         onChange={(event) =>
+3164:                           setComparisonLeftCycleId(
+3165:                             event.target.value || null,
+3166:                           )
+3167:                         }
+3168:                       >
+3169:                         {historicalCycles
+3170:                           .slice()
+
+===== BACKEND: REFERENCIAS =====
+
+Path       : C:\Users\cdi40\Desktop\nexus\diagnose_documents_engine.py
+LineNumber : 47
+Line       :     router = engine.cognitive_capability_router
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 42
+Line       : from tasks.reminder_lifecycle import InvalidReminderTransition
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 43
+Line       : from tasks.lifecycle import transition_task, InvalidTaskTransition
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 234
+Line       : engine, assistant_services, assistant_lifecycle = (
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 569
+Line       :         """Build a complete cognitive trace from one execution cycle."""
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 589
+Line       :             "cognitive_context": "context",
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 595
+Line       :             "cognitive_capability": "capability",
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 596
+Line       :             "cognitive_capability_result": "capability_result",
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1163
+Line       :             insight_id = candidate.get("insightId")
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1164
+Line       :             source_cycle_ids = candidate.get("sourceCycleIds")
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1181
+Line       :             if not isinstance(insight_id, str) or not insight_id.strip():
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1183
+Line       :                     {"success": False, "message": "Insight id is required."},
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1188
+Line       :             if not isinstance(source_cycle_ids, list):
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1189
+Line       :                 source_cycle_ids = []
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1194
+Line       :             memory_key = f"insight:{candidate_id}"
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1199
+Line       :                     "cognitive_pattern",
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1202
+Line       :                     source="cognitive_insight",
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1205
+Line       :                         "insight_id": insight_id,
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1206
+Line       :                         "source_cycle_ids": [str(item) for item in source_cycle_ids],
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1839
+Line       :             assistant_lifecycle.start(),
+
+Path       : C:\Users\cdi40\Desktop\nexus\server.py
+LineNumber : 1869
+Line       :                     assistant_lifecycle.stop(),
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\anyio\_backends\_asyncio.py
+LineNumber : 580
+Line       :         :return: ``True`` if the delivery needs to be retried on the next cycle
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\anyio\_core\_sockets.py
+LineNumber : 417
+Line       :         del errors  # Prevent reference cycles
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\chromadb\api\types.py
+LineNumber : 1883
+Line       :     gives you greater control over key lifecycle, access policies, and audit logging.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\chromadb\test\api\test_schema.py
+LineNumber : 1967
+Line       :         """Test that multiple serialization/deserialization cycles preserve schema integrity."""
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\chromadb\test\property\test_cross_version_persist.py
+LineNumber : 257
+Line       : def test_cycle_versions(
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\click\decorators.py
+LineNumber : 471
+Line       :         # break reference cycle
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\comtypes\_comobject.py
+LineNumber : 351
+Line       :             # Hm, why isn't this cleaned up by the cycle gc?
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\comtypes\test\test_pump_events.py
+LineNumber : 8
+Line       :     def test_pump_events_doesnt_leak_cycles(self):
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\comtypes\test\test_pump_events.py
+LineNumber : 12
+Line       :             ncycles = gc.collect()
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\comtypes\test\test_pump_events.py
+LineNumber : 13
+Line       :             self.assertEqual(ncycles, 0)
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\comtypes\_post_coinit\__init__.py
+LineNumber : 9
+Line       : cognitive load, they have been moved here.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\croniter\croniter.py
+LineNumber : 1094
+Line       :                     #  it means the whole cycle (all days of week, # all monthes of year, etc)
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cryptography\utils.py
+LineNumber : 23
+Line       : # cycle ends.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cryptography\hazmat\primitives\_asymmetric.py
+LineNumber : 9
+Line       : # This exists to break an import cycle. It is normally accessible from the
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cryptography\hazmat\primitives\_cipheralgorithm.py
+LineNumber : 11
+Line       : # This exists to break an import cycle. It is normally accessible from the
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cryptography\hazmat\primitives\_serialization.py
+LineNumber : 18
+Line       : # This exists to break an import cycle. These classes are normally accessible
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cryptography\hazmat\primitives\asymmetric\rsa.py
+LineNumber : 267
+Line       :     # Cycle through all multiplicative inverses in Zn.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cryptography\hazmat\primitives\asymmetric\rsa.py
+LineNumber : 278
+Line       :         # Cycle through all values a^{t*2^i}=a^k
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 2
+Line       : Cycler
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 7
+Line       : You can add cyclers::
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 9
+Line       :     from cycler import cycler
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 10
+Line       :     cc = (cycler(color=list('rgb')) +
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 11
+Line       :           cycler(linestyle=['-', '--', '-.']))
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 22
+Line       : You can multiply cyclers::
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 24
+Line       :     from cycler import cycler
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 25
+Line       :     cc = (cycler(color=list('rgb')) *
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 26
+Line       :           cycler(linestyle=['-', '--', '-.']))
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 49
+Line       : from itertools import product, cycle
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 63
+Line       :     left: Cycler[K, V] | Iterable[dict[K, V]],
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 64
+Line       :     right: Cycler[K, V] | Iterable[dict[K, V]] | None,
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 67
+Line       :     Helper function to compose cycler keys.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 72
+Line       :         The cyclers to be composed.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 77
+Line       :         The keys in the composition of the two cyclers.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 84
+Line       :         raise ValueError("Can not compose overlapping cycles")
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 88
+Line       : def concat(left: Cycler[K, V], right: Cycler[K, U]) -> Cycler[K, V | U]:
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 90
+Line       :     Concatenate `Cycler`\s, as if chained using `itertools.chain`.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 96
+Line       :     >>> num = cycler('a', range(3))
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 97
+Line       :     >>> let = cycler('a', 'abc')
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 99
+Line       :     cycler('a', [0, 1, 2, 'a', 'b', 'c'])
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 103
+Line       :     `Cycler`
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 104
+Line       :         The concatenated cycler.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 116
+Line       :     return reduce(add, (_cycler(k, _l[k] + _r[k]) for k in left.keys))
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 119
+Line       : class Cycler(Generic[K, V]):
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 121
+Line       :     Composable cycles.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 141
+Line       :     left, right : Cycler or None
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 142
+Line       :         The 'left' and 'right' cyclers.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 144
+Line       :         Function which composes the 'left' and 'right' cyclers.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 148
+Line       :         return cycle(self)
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 152
+Line       :         left: Cycler[K, V] | Iterable[dict[K, V]] | None,
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 153
+Line       :         right: Cycler[K, V] | None = None,
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 159
+Line       :         Do not use this directly, use `cycler` function instead.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 161
+Line       :         if isinstance(left, Cycler):
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 162
+Line       :             self._left: Cycler[K, V] | list[dict[K, V]] = Cycler(
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 172
+Line       :         if isinstance(right, Cycler):
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 173
+Line       :             self._right: Cycler[K, V] | None = Cycler(
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 187
+Line       :         """The keys this Cycler knows about."""
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 192
+Line       :         Change a key in this cycler to a new name.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 218
+Line       :         elif isinstance(self._left, Cycler):
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 227
+Line       :     def _from_iter(cls, label: K, itr: Iterable[V]) -> Cycler[K, V]:
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 229
+Line       :         Class method to create 'base' Cycler objects
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 231
+Line       :         the 'left' object is not another Cycler.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 243
+Line       :         `Cycler`
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 244
+Line       :             New 'base' cycler.
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 246
+Line       :         ret: Cycler[K, V] = cls(None)
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 251
+Line       :     def __getitem__(self, key: slice) -> Cycler[K, V]:
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 255
+Line       :             return reduce(add, (_cycler(k, v[key]) for k, v in trans.items()))
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 257
+Line       :             raise ValueError("Can only use slices with Cycler.__getitem__")
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 274
+Line       :     def __add__(self, other: Cycler[L, U]) -> Cycler[K | L, V | U]:
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 276
+Line       :         Pair-wise combine two equal length cyclers (zip).
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 280
+Line       :         other : Cycler
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 284
+Line       :                 f"Can only add equal length cycles, not {len(self)} and {len(other)}"
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 286
+Line       :         return Cycler(
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 287
+Line       :             cast(Cycler[Union[K, L], Union[V, U]], self),
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 288
+Line       :             cast(Cycler[Union[K, L], Union[V, U]], other),
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 293
+Line       :     def __mul__(self, other: Cycler[L, U]) -> Cycler[K | L, V | U]:
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 297
+Line       :     def __mul__(self, other: int) -> Cycler[K, V]:
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 302
+Line       :         Outer product of two cyclers (`itertools.product`) or integer
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 307
+Line       :         other : Cycler or int
+
+Path       : C:\Users\cdi40\Desktop\nexus\backend\venv\Lib\site-packages\cycler\__init__.py
+LineNumber : 309
+Line       :         if isinstance(other, Cycler):
+
+

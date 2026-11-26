@@ -1,4 +1,5 @@
 from nexus_http_security import (
+    ALLOWED_CORS_METHODS,
     cors_origin_for,
     is_allowed_browser_origin,
     is_allowed_content_length,
@@ -41,3 +42,16 @@ def test_request_body_size_limit() -> None:
     assert is_allowed_content_length(0) is False
     assert is_allowed_content_length(-1) is False
     assert is_allowed_content_length(1_048_577) is False
+
+
+def test_allows_packaged_console_same_origin() -> None:
+    origin = "http://127.0.0.1:8765"
+    assert is_allowed_browser_origin(origin) is True
+    assert cors_origin_for(origin) == origin
+
+def test_cors_methods_include_every_supported_write_method() -> None:
+    assert "GET" in ALLOWED_CORS_METHODS
+    assert "POST" in ALLOWED_CORS_METHODS
+    assert "PUT" in ALLOWED_CORS_METHODS
+    assert "DELETE" in ALLOWED_CORS_METHODS
+    assert "OPTIONS" in ALLOWED_CORS_METHODS

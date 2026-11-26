@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from typing import Any
@@ -42,6 +41,8 @@ class ExecutionContext(BaseModel):
     objective: Objective
 
     plan: ExecutionPlan
+
+    request_text: str | None = None
 
     # Identidad del actor que origina la ejecución.
     # No se asignan privilegios automáticamente.
