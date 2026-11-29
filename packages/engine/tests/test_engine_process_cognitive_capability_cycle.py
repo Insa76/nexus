@@ -15,7 +15,7 @@ def test_process_capability_router_exposes_process_operations():
 
     operations = router.available_operations()
 
-    assert len(operations) == 3
+    assert len(operations) == 6
 
     assert {
         (operation.capability, operation.operation, operation.action)
@@ -36,4 +36,7 @@ def test_process_capability_router_exposes_process_operations():
             "list",
             "processes.list",
         ),
+        ("processes", "create", "processes.create"),
+        ("processes", "update", "processes.update"),
+        ("processes", "transition", "processes.transition"),
     }

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from context import AssistantContext
+from context import AssistantContext, project_ids_for_context
 
 from tasks.reminders import Reminder
 from tasks.reminder_store import ReminderStore
@@ -17,11 +17,19 @@ class ReminderResolver:
 
         user = context.user
         organization = context.organization
-        project_ids = {project.id for project in context.projects}
+        project_ids = project_ids_for_context(context)
 
         resolved: list[Reminder] = []
 
         for reminder in reminders:
+            # Los recursos ligados a un proyecto solo son visibles
+            # dentro del proyecto activo; no heredan visibilidad global
+            # por coincidir también el usuario o la organización.
+            if reminder.project_id is not None:
+                if reminder.project_id in project_ids:
+                    resolved.append(reminder)
+                continue
+
             if user is not None and reminder.user_id == user.id:
                 resolved.append(reminder)
                 continue
@@ -32,11 +40,5 @@ class ReminderResolver:
             ):
                 resolved.append(reminder)
                 continue
-
-            if (
-                reminder.project_id is not None
-                and reminder.project_id in project_ids
-            ):
-                resolved.append(reminder)
 
         return resolved

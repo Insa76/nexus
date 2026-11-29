@@ -87,11 +87,26 @@ class HybridIntentProvider(IntentProvider):
                 original_text=text,
             )
 
-        # Conversación básica y comprobación de presencia: estas frases no
-        # representan órdenes para el sistema y no deben depender de Ollama.
+        # Una instrucción explícita de salida pertenece al circuito
+        # conversacional, incluso si está precedida por un saludo. No debe
+        # quedar absorbida por las reglas deterministas de greeting/status.
+        exact_response_directive = re.match(
+            r"^(?:(?:hola|buenas|hey)(?:\s+nexus)?[.! ]+)?"
+            r"(?:responde|contesta)\s+(?:unicamente|solamente|solo)\b",
+            normalized,
+        )
+        if exact_response_directive:
+            return Intent(
+                action="conversation.respond",
+                confidence=1.0,
+                parameters={"conversation_kind": "explicit_output"},
+                original_text=text,
+            )
+
+        # Los saludos se reconocen únicamente cuando constituyen el mensaje
+        # completo. Un saludo seguido de otra instrucción no es un saludo.
         greeting_patterns = (
             r"^(?:hola|buenas|buen dia|buenos dias|buenas tardes|buenas noches|hey|que tal)(?:\s+nexus)?$",
-            r"^(?:hola|buenas|hey)(?:\s+nexus)?[.! ]+.+$",
         )
         status_patterns = (
             r"\b(?:estas|esta)\s+(?:operativo|operativa|activo|activa|funcionando|disponible|en linea)\b",

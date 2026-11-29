@@ -3,80 +3,39 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from context import AssistantContext
 from rules.capability import RuleCapability
-from rules.models import Rule
+from rules.models import Rule, RuleStatus
 
 
 @dataclass(frozen=True, slots=True)
 class RuleCognitiveResult:
-    """
-    Resultado de una operación cognitiva sobre Rules.
-
-    Expone información que el Cognitive Core puede utilizar
-    sin conocer stores ni detalles internos del subsistema.
-    """
-
     rules: tuple[Rule, ...]
     metadata: dict[str, Any]
 
 
 class RuleCognitiveAccess:
-    """
-    Punto de acceso cognitivo a Rules.
+    """Traduce operaciones cognitivas al subsistema Rules."""
 
-    Traduce una necesidad cognitiva del Assistant
-    en una operación sobre RuleCapability.
-    """
-
-    def __init__(
-        self,
-        capability: RuleCapability,
-    ) -> None:
+    def __init__(self, capability: RuleCapability) -> None:
         self._capability = capability
 
-    def find_relevant(
-        self,
-        *,
-        context: object,
-    ) -> RuleCognitiveResult:
-        rules = self._capability.relevant(
-            context=context,
-        )
+    def find_relevant(self, *, context: AssistantContext) -> RuleCognitiveResult:
+        rules = self._capability.relevant(context=context)
+        return RuleCognitiveResult(tuple(rules), {"operation": "rules.find_relevant", "count": len(rules)})
 
-        return RuleCognitiveResult(
-            rules=tuple(rules),
-            metadata={
-                "operation": "rules.find_relevant",
-                "count": len(rules),
-            },
-        )
+    def get(self, rule_id: str, *, context: AssistantContext) -> Rule | None:
+        return self._capability.get_for_context(rule_id, context=context)
 
-    def get(
-        self,
-        rule_id: str,
-        *,
-        context: object,
-    ) -> Rule | None:
-        rules = self._capability.relevant(
-            context=context,
-        )
+    def list(self, *, context: AssistantContext) -> tuple[Rule, ...]:
+        return tuple(self._capability.relevant(context=context))
 
-        return next(
-            (
-                rule
-                for rule in rules
-                if rule.id == rule_id
-            ),
-            None,
-        )
+    def create(self, *, context: AssistantContext, name: str, description: str | None = None) -> Rule:
+        return self._capability.create_for_context(name=name, description=description, context=context)
 
-    def list(
-        self,
-        *,
-        context: object,
-    ) -> tuple[Rule, ...]:
-        return tuple(
-            self._capability.relevant(
-                context=context,
-            )
-        )
+    def update(self, rule_id: str, *, context: AssistantContext,
+               name: str | None = None, description: str | None = None) -> Rule | None:
+        return self._capability.update_for_context(rule_id, context=context, name=name, description=description)
+
+    def set_status(self, rule_id: str, target: RuleStatus, *, context: AssistantContext) -> Rule | None:
+        return self._capability.set_status_for_context(rule_id, target, context=context)

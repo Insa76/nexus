@@ -77,6 +77,10 @@ export default function Assistant() {
 
   const [feedback, setFeedback] = useState("");
 
+  const [pendingConfirmation, setPendingConfirmation] = useState<string | null>(null);
+
+  const [confirming, setConfirming] = useState(false);
+
   const [voiceActive, setVoiceActive] = useState(false);
 
   const [voiceDraft, setVoiceDraft] = useState("");
@@ -272,6 +276,33 @@ export default function Assistant() {
     }
   }
 
+  async function resolveConfirmation(approved: boolean) {
+    if (!pendingConfirmation || confirming) return;
+    setConfirming(true);
+    try {
+      const response = await apiFetch("http://127.0.0.1:8765/api/confirm", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ token: pendingConfirmation, approved }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        setPendingConfirmation(null);
+        throw new Error(getResponseError(payload, response.status));
+      }
+      const data = payload as Record<string, unknown>;
+      setFeedback(typeof data.message === "string" ? data.message : "La confirmación fue procesada.");
+      setPendingConfirmation(null);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "No se pudo procesar la confirmación.");
+    } finally {
+      setConfirming(false);
+    }
+  }
+
   async function submitCommand(
     event: React.FormEvent<HTMLFormElement>,
   ) {
@@ -279,7 +310,7 @@ export default function Assistant() {
 
     const text = command.trim();
 
-    if (!text || busy || voiceActive) {
+    if (!text || busy || voiceActive || pendingConfirmation !== null) {
       return;
     }
 
@@ -348,6 +379,21 @@ export default function Assistant() {
             ? message
             : JSON.stringify(payload, null, 2),
         );
+
+        const metadata = data.metadata;
+        if (metadata && typeof metadata === "object") {
+          const resultMetadata = metadata as Record<string, unknown>;
+          if (
+            resultMetadata.confirmation_required === true &&
+            typeof resultMetadata.confirmation_token === "string"
+          ) {
+            setPendingConfirmation(resultMetadata.confirmation_token);
+          } else {
+            setPendingConfirmation(null);
+          }
+        } else {
+          setPendingConfirmation(null);
+        }
       } else if (typeof payload === "string") {
         setFeedback(payload);
       } else {
@@ -428,6 +474,7 @@ export default function Assistant() {
               disabled={
                 busy ||
                 voiceActive ||
+                pendingConfirmation !== null ||
                 !command.trim()
               }
               aria-label="Enviar instrucciÃ³n"
@@ -451,6 +498,26 @@ export default function Assistant() {
                 : feedback ||
                   "Disponible para recibir instrucciones."}
             </pre>
+            {pendingConfirmation && (
+              <div className="assistant-confirmation" role="group" aria-label="Confirmar operación">
+                <button
+                  type="button"
+                  className="assistant-confirm-approve"
+                  onClick={() => void resolveConfirmation(true)}
+                  disabled={confirming}
+                >
+                  {confirming ? "PROCESANDO" : "CONFIRMAR"}
+                </button>
+                <button
+                  type="button"
+                  className="assistant-confirm-cancel"
+                  onClick={() => void resolveConfirmation(false)}
+                  disabled={confirming}
+                >
+                  CANCELAR
+                </button>
+              </div>
+            )}
           </div>
 
           <footer className="assistant-footer">

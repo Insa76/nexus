@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import httpx
@@ -66,6 +67,21 @@ class ConversationProvider:
             encoded_context = encoded_context[: cls.CONTEXT_TOTAL_CHARS] + "…"
         return encoded_context
 
+    @staticmethod
+    def _explicit_response(text: str) -> str | None:
+        """Extrae una respuesta literal solicitada explícitamente por el usuario."""
+        normalized = str(text or "").strip()
+        match = re.match(
+            r"^(?:(?:hola|buenas|hey)(?:\s+nexus)?[.!?,;:\s]+)?"
+            r"(?:respond[eé]|contest[aá])\s+(?:únicamente|unicamente|solamente|solo)"
+            r"\s*:\s*(.*?)\s*$",
+            normalized,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if match is None:
+            return None
+        return match.group(1)
+
     def _build_messages(
         self,
         text: str,
@@ -121,6 +137,10 @@ class ConversationProvider:
         context: dict[str, Any] | None = None,
         history: list[dict[str, str]] | None = None,
     ) -> str:
+        explicit_response = self._explicit_response(text)
+        if explicit_response is not None:
+            return explicit_response
+
         messages = self._build_messages(text, context, history)
         payload = {
             "model": self.model,

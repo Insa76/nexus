@@ -188,3 +188,44 @@ def test_empty_selection_returns_empty_context() -> None:
     assert context.user is None
     assert context.organization is None
     assert context.projects == ()
+
+
+def test_active_project_selection_is_enforced_and_validated() -> None:
+    store = ContextStore()
+    organization = OrganizationProfile.create("Org")
+    user = UserProfile.create("User", organization_id=organization.id)
+    project_a = ProjectContext.create("Proyecto A", organization.id)
+    project_b = ProjectContext.create("Proyecto B", organization.id)
+    store.add_organization(organization)
+    store.add_user(user)
+    store.add_project(project_a)
+    store.add_project(project_b)
+
+    context = store.build_context(
+        user_id=user.id,
+        project_id=project_a.id,
+    )
+    assert context.metadata["active_project_id"] == project_a.id
+    assert context.projects == (project_a, project_b)
+
+    try:
+        store.build_context(user_id=user.id, project_id="foreign-project")
+    except ValueError as exc:
+        assert "proyecto activo" in str(exc)
+    else:
+        raise AssertionError("Se aceptó un proyecto que no pertenece a la organización activa.")
+
+
+def test_explicit_no_active_project_is_distinct_from_legacy_context() -> None:
+    store = ContextStore()
+    organization = OrganizationProfile.create("Org")
+    project = ProjectContext.create("Proyecto", organization.id)
+    store.add_organization(organization)
+    store.add_project(project)
+
+    legacy = store.build_context(organization_id=organization.id)
+    explicit_none = store.build_context(organization_id=organization.id, project_id=None)
+
+    from context import project_ids_for_context
+    assert project_ids_for_context(legacy) == frozenset({project.id})
+    assert project_ids_for_context(explicit_none) == frozenset()

@@ -91,3 +91,19 @@ async def test_hybrid_recognizes_combined_greeting_and_status_without_ollama() -
 
     assert intent.action == "system.about_nexus"
     assert intent.parameters["conversation_kind"] == "status"
+
+
+@pytest.mark.asyncio
+async def test_hybrid_recognizes_greeting_plus_exact_output_as_conversation() -> None:
+    provider = HybridIntentProvider(
+        rule_provider=RuleIntentProvider(IntentRecognizer()),
+        ollama_provider=OllamaMustNotBeCalled(),  # type: ignore[arg-type]
+    )
+
+    intent = await provider.recognize(
+        "Hola Nexus. Respondé únicamente: conexión de prueba correcta."
+    )
+
+    assert intent.action == "conversation.respond"
+    assert intent.confidence == 1.0
+    assert intent.parameters["conversation_kind"] == "explicit_output"

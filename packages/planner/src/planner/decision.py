@@ -61,6 +61,26 @@ class DecisionEngine:
         if intent.action == self.UNKNOWN_ACTION:
             return self._unknown_decision(intent)
 
+        # Una respuesta conversacional reconocida es una decisión válida,
+        # pero no requiere ejecutar una capability ni una herramienta.
+        if intent.action == "conversation.respond":
+            return Decision(
+                decision_id=self._decision_id(intent),
+                intent=intent,
+                selected_action="conversation.respond",
+                confidence=max(0.0, min(1.0, intent.confidence)),
+                reason=(
+                    "La solicitud fue reconocida como conversacional; "
+                    "se responderá sin ejecutar herramientas."
+                ),
+                requires_execution=False,
+                metadata={
+                    "status": "conversation",
+                    "action": "conversation.respond",
+                    "tools_enabled": False,
+                },
+            )
+
         if intent.is_compound:
             return self._compound_decision(
                 intent=intent,

@@ -44,3 +44,42 @@ async def test_engine_answers_about_nexus_without_requesting_confirmation() -> N
     assert snapshot["intent"]["name"] == "system.about_nexus"
     assert snapshot["execution"]["message"] == result.message
     assert snapshot["verification"]["status"] == "not_required"
+
+@pytest.mark.asyncio
+async def test_engine_preserves_explicit_output_instruction_after_greeting(tmp_path) -> None:
+    from memory.conversation_memory import ConversationMemory
+    from planner.conversation_provider import ConversationProvider
+
+    runtime = MagicMock(spec=Runtime)
+    runtime.tool_registry = MagicMock()
+    runtime.tool_registry.describe.return_value = []
+    runtime.tool_registry.resolve = MagicMock()
+
+    intent_provider = HybridIntentProvider(
+        rule_provider=RuleIntentProvider(IntentRecognizer()),
+        ollama_provider=OllamaMustNotBeCalled(),  # type: ignore[arg-type]
+    )
+    engine = Engine(
+        runtime=runtime,
+        intent_provider=intent_provider,
+        conversation_provider=ConversationProvider(),
+        conversation_memory=ConversationMemory(tmp_path / "conversation.db"),
+    )
+
+    result = await engine.execute(
+        "Hola Nexus. Respondé únicamente: conexión de prueba correcta."
+    )
+
+    assert result.success is True
+    assert result.message == "conexión de prueba correcta."
+    assert result.output["response"] == "conexión de prueba correcta."
+    assert result.metadata["action"] == "conversation.respond"
+    assert result.metadata["provider"] == "deterministic"
+    assert result.metadata["tools_enabled"] is False
+    snapshot = PresenceService(engine.memory).snapshot()
+    assert snapshot["intent"]["name"] == "conversation.respond"
+    assert snapshot["intent"]["confidence"] == 1.0
+    assert "solicitud fue reconocida como conversacional" in snapshot["decision"]["reason"]
+    runtime.execute.assert_not_called()
+
+    engine.conversation_memory.close()

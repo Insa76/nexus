@@ -127,17 +127,32 @@ export default function AssistantLayer({ initialResource = "tasks" }: { initialR
   }
 
   async function activateContext(item: ResourceItem) {
-    const payload = active === "users"
-      ? { user_id: item.id, organization_id: item.organization_id ?? null }
-      : { user_id: null, organization_id: item.id };
     setBusy(true); setError(""); setNotice("");
     try {
+      let payload: { user_id: string | null; organization_id: string | null; project_id?: string | null };
+      if (active === "users") {
+        payload = { user_id: String(item.id), organization_id: typeof item.organization_id === "string" ? item.organization_id : null };
+      } else if (active === "organizations") {
+        payload = { user_id: null, organization_id: String(item.id) };
+      } else {
+        const currentResponse = await apiFetch(`${API}/context/active`);
+        const current = await currentResponse.json();
+        if (!currentResponse.ok || current.success === false) throw new Error(current.message ?? `HTTP ${currentResponse.status}`);
+        const keepUser = current.organization_id === item.organization_id && typeof current.user_id === "string";
+        payload = {
+          user_id: keepUser ? current.user_id : null,
+          organization_id: typeof item.organization_id === "string" ? item.organization_id : null,
+          project_id: String(item.id),
+        };
+      }
       const response = await apiFetch(`${API}/context/activate`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       });
       const result = await response.json();
       if (!response.ok || result.success === false) throw new Error(result.message ?? `HTTP ${response.status}`);
-      setNotice("Contexto cognitivo activo. La identidad y los permisos de ejecuciÃ³n no se modifican automÃ¡ticamente.");
+      setNotice(active === "projects"
+        ? "Proyecto activo. Las consultas y operaciones cognitivas quedan limitadas a este proyecto."
+        : "Contexto cognitivo activo. La identidad y los permisos de ejecuciÃ³n no se modifican automáticamente.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudo activar el contexto."); }
     finally { setBusy(false); }
   }
@@ -188,6 +203,7 @@ export default function AssistantLayer({ initialResource = "tasks" }: { initialR
               <div className="layer-record-main"><strong>{displayValue(item.title ?? item.name ?? item.action ?? item.subject ?? item.request_text ?? item.objective_id ?? item.id)}</strong><span>{displayValue(item.description ?? item.original_text ?? item.predicate ?? item.message ?? item.status ?? item.mime_type ?? item.value)}</span><small>{typeof item.id === "string" ? item.id : ""}</small></div>
               <div className="layer-record-actions">
                 {(active === "users" || active === "organizations") && <button type="button" className="layer-delete" disabled={busy || typeof item.id !== "string"} onClick={() => void activateContext(item)}>Activar contexto</button>}
+                {active === "projects" && <button type="button" className="layer-delete" disabled={busy || typeof item.id !== "string" || typeof item.organization_id !== "string"} onClick={() => void activateContext(item)}>Activar proyecto</button>}
                 {active === "documents" && typeof item.artifact_id === "string" && <button type="button" className="layer-delete" disabled={busy} onClick={() => void ingestDocument(item)}>Ingerir</button>}
                 {selected.editable && typeof item.status === "string" && <select aria-label="Estado" value={item.status} disabled={busy} onChange={(event) => void updateStatus(item, event.target.value)}>{(active === "tasks" ? ["pending", "in_progress", "completed", "cancelled"] : active === "processes" ? ["pending", "in_progress", "completed", "cancelled"] : ["active", "inactive"]).map((status) => <option key={status} value={status}>{status}</option>)}</select>}
                 {!selected.readOnly && <button type="button" className="layer-delete" disabled={busy} onClick={() => void removeItem(item)}>Eliminar</button>}

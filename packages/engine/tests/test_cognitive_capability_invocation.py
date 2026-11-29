@@ -96,7 +96,7 @@ async def test_engine_invokes_selected_cognitive_capability():
 
     router.summarize_operation_result.assert_called_once_with(
         result=result,
-        operation="find_relevant",
+        operation="documents.find_relevant",
     )
 
     decision_context = (

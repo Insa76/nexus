@@ -267,8 +267,11 @@ def build_engine(
     cognitive_action_names = (
         "documents.find_relevant", "documents.write_file",
         "processes.find_relevant", "processes.get", "processes.list",
+        "processes.create", "processes.update", "processes.transition",
         "rules.find_relevant", "rules.get", "rules.list",
+        "rules.create", "rules.update", "rules.set_status",
         "tasks.create", "tasks.find_relevant", "tasks.get", "tasks.list",
+        "tasks.update", "tasks.transition",
     )
     action_names = tuple(dict.fromkeys((*registry.list(), *cognitive_action_names)))
 
@@ -448,6 +451,61 @@ def build_engine(
     #
 
     context_store = ContextStore(assistant_db_path)
+
+    # When no context is explicitly injected, restore the last persisted
+    # selection before constructing Engine and ContextBuilder. The REST
+    # ContextStore alone is not enough: cognitive capabilities and API scope
+    # read Engine.assistant_context from memory.
+    if assistant_context is None and assistant_session is None:
+        active_selection = context_store.get_active_context()
+        if active_selection is not None:
+            stored_user_id, stored_organization_id = active_selection
+
+            original_user_id = stored_user_id
+            original_organization_id = stored_organization_id
+
+            if (
+                stored_user_id is not None
+                and context_store.get_user(stored_user_id) is None
+            ):
+                stored_user_id = None
+
+            if (
+                stored_organization_id is not None
+                and context_store.get_organization(stored_organization_id) is None
+            ):
+                # Do not silently fall back to the user's default organization:
+                # that could activate a different scope after a stale selection.
+                stored_organization_id = None
+                stored_user_id = None
+
+            active_project_id = context_store.get_active_project_id()
+            if active_project_id is not None:
+                active_project = context_store.get_project(active_project_id)
+                if (
+                    active_project is None
+                    or active_project.organization_id != stored_organization_id
+                ):
+                    # Fail closed when the persisted project selection is stale.
+                    active_project_id = None
+
+            if (
+                stored_user_id != original_user_id
+                or stored_organization_id != original_organization_id
+                or active_project_id != context_store.get_active_project_id()
+            ):
+                context_store.set_active_context(
+                    user_id=stored_user_id,
+                    organization_id=stored_organization_id,
+                    project_id=active_project_id,
+                )
+
+            assistant_context = context_store.build_context(
+                user_id=stored_user_id,
+                organization_id=stored_organization_id,
+                project_id=active_project_id,
+            )
+
     task_store = TaskStore(assistant_db_path)
     task_resolver = TaskResolver(task_store)
 
@@ -472,6 +530,7 @@ def build_engine(
             assistant_context = context_store.build_context(
                 user_id=saved_user_id,
                 organization_id=saved_organization_id,
+                project_id=context_store.get_active_project_id(),
             )
 
     document_capability = DocumentCapability(

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from context.project_scope import project_ids_for_context
+
 from documents.access import DocumentsAccess
 from documents.context_relevance import (
     DocumentContextMatch,
@@ -372,9 +374,10 @@ class DocumentContextResolver:
             else None
         )
 
+        visible_project_ids = project_ids_for_context(context)
         project_ids = tuple(
-            project.id
-            for project in context.projects
+            project.id for project in context.projects
+            if project.id in visible_project_ids
         )
 
         if (
@@ -386,8 +389,26 @@ class DocumentContextResolver:
                 DocumentContextSelection()
             )
 
-        return self.resolve(
+        resolved = self.resolve(
             user_id=user_id,
             organization_id=organization_id,
             project_ids=project_ids,
         )
+
+        # Cuando el contexto declara explícitamente que no hay proyecto
+        # activo, solo se muestran documentos personales/organizacionales
+        # generales. Los documentos ligados a cualquier proyecto quedan
+        # fuera del alcance.
+        if "active_project_id" in context.metadata and not project_ids:
+            visible_ids = {
+                document.id
+                for document in resolved.documents
+                if document.project_id is None
+            }
+            return DocumentContext(
+                selection=resolved.selection,
+                documents=tuple(document for document in resolved.documents if document.id in visible_ids),
+                matches=tuple(match for match in resolved.matches if match.document.id in visible_ids),
+            )
+
+        return resolved

@@ -1,42 +1,25 @@
-# NEXUS V1 — ejecución y validación
+# NEXUS V1 — Corrección consolidada del resultado cognitivo (R2)
 
-## Ruta modular de desarrollo validada
+## Importante
+Este paquete **reemplaza** al paquete `NEXUS_V1_COGNITIVE_RESULT_OPERATION_FIX` anterior. No vuelvas a aplicar el paquete anterior.
 
-Desde `C:\Users\cdi40\Desktop\nexus`:
+## Causa de la regresión
+La primera entrega reemplazó `engine.py` con una versión base anterior a la corrección de fidelidad conversacional que ya estaba integrada. Esa versión había perdido el enrutamiento de `conversation.respond` hacia el circuito conversacional, por lo que la prueba `test_engine_preserves_explicit_output_instruction_after_greeting` terminaba en `NEXUS decidió no ejecutar la acción solicitada`.
 
-```powershell
-uv run python -u .\server.py
-```
+## Corrección consolidada
+Se parte de la versión de `engine.py` del paquete `NEXUS_V1_CONVERSATION_INTENT` (2045 líneas), que conserva el manejo de `conversation.respond` y la lógica conversacional previa, y se modifica únicamente el argumento del resumen cognitivo para enviar el identificador cualificado:
 
-El runtime modular escucha en `127.0.0.1:8765`. Ejecutar la suite Python:
+`capability.operation` — por ejemplo, `processes.list` en lugar de `list`.
 
-```powershell
-uv run pytest -q --ignore=backups --ignore=dist --ignore=build
-uv run python -m compileall -q .\packages .\tests .\server.py .\nexus_http_security.py
-```
+No se modifican resolvers, scope, permisos, persistencia ni operaciones de escritura.
 
-## Consola React + Electron en desarrollo
+## Archivos
+Copiar `overlay/` sobre la raíz del repositorio `C:\Users\cdi40\Desktop\nexus` y aceptar reemplazo:
+- `packages/engine/src/engine/engine.py`
+- `packages/engine/tests/test_cognitive_capability_invocation.py`
+- `packages/engine/tests/test_engine_cognitive_capability_summary_context.py`
 
-Desde la raíz del proyecto, ejecutar:
+No copiar este README sobre el README principal. No hay scripts, commits ni push.
 
-```powershell
-.\start-nexus-desktop-dev.ps1
-```
-
-El script comprueba la API en `http://127.0.0.1:8765/api/status`, inicia `apps/console` con Vite en `127.0.0.1:5173` si hace falta y después abre Electron. Los logs quedan en `%TEMP%\NEXUS_V1_DESKTOP_LOGS`.
-
-Para validar Python, las pruebas y la compilación React:
-
-```powershell
-.\VERIFICAR_NEXUS_INTEGRACION.ps1
-```
-
-El build React no es un instalador comercial. La distribución final todavía requiere empaquetar el runtime Python, verificar instalación limpia, actualización, desinstalación y recuperación.
-
-## Otras líneas del repositorio
-
-`backend/` + `dashboard/` y `desktop/` son rutas distintas/legadas y no se fusionan con el runtime modular en esta fase. El objetivo de este parche es dejar una ruta de desarrollo coherente: `server.py` + `apps/console` + `electron`.
-
-## Seguridad
-
-El runtime debe permanecer en loopback. No exponerlo en una red ni publicar el servidor sin diseñar autenticación, autorización y una política de seguridad de producción.
+## Validación aislada
+En reconstrucción de fuente se ejecutaron las pruebas de resumen/operación cognitiva y ciclo Processes: 9 passed. La prueba conversacional de extremo a extremo depende de Ollama en ejecución y debe volver a validarse en el entorno local del usuario; la corrección restaura el bloque conversacional que había sido eliminado por la primera entrega.

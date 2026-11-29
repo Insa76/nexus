@@ -11,14 +11,15 @@ from processes.cognitive import (
     ProcessCognitiveAccess,
     ProcessCognitiveResult,
 )
-from processes.models import Process
+from processes.models import Process, ProcessStatus
 from rules.cognitive import (
     RuleCognitiveAccess,
     RuleCognitiveResult,
 )
-from rules.models import Rule
+from rules.models import Rule, RuleStatus
 from tasks.cognitive import TaskCognitiveAccess, TaskCognitiveResult
-from tasks.models import Task
+from tasks.models import Task, TaskStatus
+from context.models import AssistantContext
 from security.authorization import AuthorizationService
 from security.models import Actor
 from security.permissions import Permission, PermissionAction
@@ -158,6 +159,9 @@ class CognitiveCapabilityRouter:
                         operation="list",
                         action="processes.list",
                     ),
+                    CognitiveCapabilityDescriptor("processes", "create", "processes.create"),
+                    CognitiveCapabilityDescriptor("processes", "update", "processes.update"),
+                    CognitiveCapabilityDescriptor("processes", "transition", "processes.transition"),
                 )
             )
 
@@ -179,6 +183,9 @@ class CognitiveCapabilityRouter:
                         operation="list",
                         action="rules.list",
                     ),
+                    CognitiveCapabilityDescriptor("rules", "create", "rules.create"),
+                    CognitiveCapabilityDescriptor("rules", "update", "rules.update"),
+                    CognitiveCapabilityDescriptor("rules", "set_status", "rules.set_status"),
                 )
             )
 
@@ -188,6 +195,8 @@ class CognitiveCapabilityRouter:
                 CognitiveCapabilityDescriptor("tasks", "find_relevant", "tasks.find_relevant"),
                 CognitiveCapabilityDescriptor("tasks", "get", "tasks.get"),
                 CognitiveCapabilityDescriptor("tasks", "list", "tasks.list"),
+                CognitiveCapabilityDescriptor("tasks", "update", "tasks.update"),
+                CognitiveCapabilityDescriptor("tasks", "transition", "tasks.transition"),
             ))
 
         return tuple(descriptors)
@@ -303,6 +312,11 @@ class CognitiveCapabilityRouter:
             count = len(result)
             return {"operation": operation, "result_count": count, "has_results": count > 0, "status": "found" if count else "empty"}
 
+        if operation in {"tasks.create", "tasks.update", "tasks.transition"}:
+            if not isinstance(result, Task):
+                raise TypeError(f"Expected Task result for {operation}")
+            return {"operation": operation, "result_count": 1, "has_results": True, "status": "completed", "task_id": result.id}
+
         if operation == "processes.get":
             count = 1 if isinstance(result, Process) else 0
 
@@ -338,6 +352,11 @@ class CognitiveCapabilityRouter:
                 "status": "found" if count > 0 else "empty",
             }
 
+        if operation in {"processes.create", "processes.update", "processes.transition"}:
+            if not isinstance(result, Process):
+                raise TypeError(f"Expected Process result for {operation}")
+            return {"operation": operation, "result_count": 1, "has_results": True, "status": "completed", "process_id": result.id}
+
         if operation == "rules.get":
             count = 1 if isinstance(result, Rule) else 0
 
@@ -372,6 +391,11 @@ class CognitiveCapabilityRouter:
                 "has_results": count > 0,
                 "status": "found" if count > 0 else "empty",
             }
+
+        if operation in {"rules.create", "rules.update", "rules.set_status"}:
+            if not isinstance(result, Rule):
+                raise TypeError(f"Expected Rule result for {operation}")
+            return {"operation": operation, "result_count": 1, "has_results": True, "status": "completed", "rule_id": result.id}
 
         raise TypeError(
             f"Unsupported cognitive capability result type: {type(result)!r}"
@@ -417,21 +441,22 @@ class CognitiveCapabilityRouter:
         self,
         *,
         process_id: str,
+        context: object,
     ) -> Process | None:
         if self._process_access is None:
             raise RuntimeError(
                 "Process cognitive capability is not available."
             )
 
-        return self._process_access.get(process_id)
+        return self._process_access.get(process_id, context=context)
 
-    def list_processes(self) -> tuple[Process, ...]:
+    def list_processes(self, *, context: object) -> tuple[Process, ...]:
         if self._process_access is None:
             raise RuntimeError(
                 "Process cognitive capability is not available."
             )
 
-        return self._process_access.list()
+        return self._process_access.list(context=context)
 
     def find_relevant_tasks(self, *, context: object) -> TaskCognitiveResult:
         if self._task_access is None:
@@ -466,21 +491,22 @@ class CognitiveCapabilityRouter:
         self,
         *,
         rule_id: str,
+        context: object,
     ) -> Rule | None:
         if self._rule_access is None:
             raise RuntimeError(
                 "Rule cognitive capability is not available."
             )
 
-        return self._rule_access.get(rule_id)
+        return self._rule_access.get(rule_id, context=context)
 
-    def list_rules(self) -> tuple[Rule, ...]:
+    def list_rules(self, *, context: object) -> tuple[Rule, ...]:
         if self._rule_access is None:
             raise RuntimeError(
                 "Rule cognitive capability is not available."
             )
 
-        return self._rule_access.list()
+        return self._rule_access.list(context=context)
 
     def select(
         self,
@@ -509,6 +535,21 @@ class CognitiveCapabilityRouter:
 
         return None
 
+    def authorize_invocation(self, invocation: CognitiveCapabilityInvocation) -> None:
+        """Apply the existing deny-by-default authorization policy."""
+        if self._authorization is None:
+            return
+        if self._actor is None:
+            raise PermissionError("Cognitive capability invocation has no authenticated actor.")
+        permission = Permission(
+            resource=f"{invocation.capability}.{invocation.operation}",
+            action=PermissionAction.EXECUTE,
+        )
+        if not self._authorization.is_allowed(self._actor, permission):
+            raise PermissionError(
+                f"Actor is not authorized for {invocation.capability}.{invocation.operation}."
+            )
+
     def invoke(
         self,
         invocation: CognitiveCapabilityInvocation,
@@ -519,6 +560,9 @@ class CognitiveCapabilityRouter:
         DocumentCognitiveResult
         | ProcessCognitiveResult
         | RuleCognitiveResult
+        | TaskCognitiveResult
+        | Task
+        | tuple[Task, ...]
         | Process
         | tuple[Process, ...]
         | Rule
@@ -532,17 +576,7 @@ class CognitiveCapabilityRouter:
         No ejecuta acciones del Runtime.
         """
 
-        if self._authorization is not None:
-            if self._actor is None:
-                raise PermissionError("Cognitive capability invocation has no authenticated actor.")
-            permission = Permission(
-                resource=f"{invocation.capability}.{invocation.operation}",
-                action=PermissionAction.EXECUTE,
-            )
-            if not self._authorization.is_allowed(self._actor, permission):
-                raise PermissionError(
-                    f"Actor is not authorized for {invocation.capability}.{invocation.operation}."
-                )
+        self.authorize_invocation(invocation)
 
         if invocation.capability == "documents":
             if self._document_access is None:
@@ -583,13 +617,12 @@ class CognitiveCapabilityRouter:
                     raise ValueError("tasks.create requires a non-empty 'title'.")
                 from datetime import datetime, timedelta
                 due_at = (datetime.now().astimezone() + timedelta(days=1)).replace(hour=23, minute=59, second=0, microsecond=0) if invocation.parameters.get("due_relative") == "tomorrow" else None
-                return self._task_access.create(
+                return self._task_access.create_for_context(
+                    context=assistant_context if assistant_context is not None else AssistantContext(),
                     title=title.strip(),
                     description=invocation.parameters.get("description"),
                     priority=invocation.parameters.get("priority", "normal"),
                     due_at=due_at,
-                    user_id=getattr(getattr(assistant_context, "user", None), "id", None),
-                    organization_id=getattr(getattr(assistant_context, "organization", None), "id", None),
                 )
             # Sin contexto explícito se usa el perfil local y sólo se exponen
             # tareas sin usuario/organización/proyecto asociados.
@@ -602,6 +635,28 @@ class CognitiveCapabilityRouter:
                 return self._task_access.get(task_id, context=assistant_context)
             if invocation.operation == "list":
                 return self._task_access.list(context=assistant_context)
+            if invocation.operation == "update":
+                reference = invocation.parameters.get("task_id") or invocation.parameters.get("task_reference")
+                if not isinstance(reference, str) or not reference.strip():
+                    raise ValueError("tasks.update requires 'task_id' or 'task_reference'.")
+                return self._task_access.update(
+                    reference, context=assistant_context,
+                    title=invocation.parameters.get("title"),
+                    description=invocation.parameters.get("description"),
+                    priority=invocation.parameters.get("priority"),
+                )
+            if invocation.operation == "transition":
+                reference = invocation.parameters.get("task_id") or invocation.parameters.get("task_reference")
+                if not isinstance(reference, str) or not reference.strip():
+                    raise ValueError("tasks.transition requires 'task_id' or 'task_reference'.")
+                try:
+                    target = TaskStatus(invocation.parameters.get("target_status"))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("target_status debe ser pending, in_progress, completed o cancelled.") from exc
+                updated = self._task_access.transition(reference, target, context=assistant_context)
+                if updated is None:
+                    raise ValueError("La tarea no existe dentro del contexto activo.")
+                return updated
             raise ValueError(f"Unsupported tasks operation: {invocation.operation}")
 
         if invocation.capability == "processes":
@@ -647,6 +702,38 @@ class CognitiveCapabilityRouter:
                 return self._process_access.list(
                     context=assistant_context,
                 )
+
+            if invocation.operation == "create":
+                name = invocation.parameters.get("name")
+                if not isinstance(name, str) or not name.strip():
+                    raise ValueError("processes.create requires a non-empty 'name'.")
+                return self._process_access.create(
+                    context=assistant_context, name=name,
+                    description=invocation.parameters.get("description"),
+                )
+
+            if invocation.operation == "update":
+                reference = invocation.parameters.get("process_id") or invocation.parameters.get("process_reference")
+                if not isinstance(reference, str) or not reference.strip():
+                    raise ValueError("processes.update requires 'process_id' or 'process_reference'.")
+                return self._process_access.update(
+                    reference, context=assistant_context,
+                    name=invocation.parameters.get("name"),
+                    description=invocation.parameters.get("description"),
+                )
+
+            if invocation.operation == "transition":
+                reference = invocation.parameters.get("process_id") or invocation.parameters.get("process_reference")
+                if not isinstance(reference, str) or not reference.strip():
+                    raise ValueError("processes.transition requires 'process_id' or 'process_reference'.")
+                try:
+                    target = ProcessStatus(invocation.parameters.get("target_status"))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("target_status de proceso no válido.") from exc
+                updated = self._process_access.transition(reference, target, context=assistant_context)
+                if updated is None:
+                    raise ValueError("El proceso no existe dentro del contexto activo.")
+                return updated
 
             raise ValueError(
                 f"Unsupported processes operation: "
@@ -697,6 +784,38 @@ class CognitiveCapabilityRouter:
                 return self._rule_access.list(
                     context=assistant_context,
                 )
+
+            if invocation.operation == "create":
+                name = invocation.parameters.get("name")
+                if not isinstance(name, str) or not name.strip():
+                    raise ValueError("rules.create requires a non-empty 'name'.")
+                return self._rule_access.create(
+                    context=assistant_context, name=name,
+                    description=invocation.parameters.get("description"),
+                )
+
+            if invocation.operation == "update":
+                reference = invocation.parameters.get("rule_id") or invocation.parameters.get("rule_reference")
+                if not isinstance(reference, str) or not reference.strip():
+                    raise ValueError("rules.update requires 'rule_id' or 'rule_reference'.")
+                return self._rule_access.update(
+                    reference, context=assistant_context,
+                    name=invocation.parameters.get("name"),
+                    description=invocation.parameters.get("description"),
+                )
+
+            if invocation.operation == "set_status":
+                reference = invocation.parameters.get("rule_id") or invocation.parameters.get("rule_reference")
+                if not isinstance(reference, str) or not reference.strip():
+                    raise ValueError("rules.set_status requires 'rule_id' or 'rule_reference'.")
+                try:
+                    target = RuleStatus(invocation.parameters.get("target_status"))
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("target_status de regla no válido.") from exc
+                updated = self._rule_access.set_status(reference, target, context=assistant_context)
+                if updated is None:
+                    raise ValueError("La regla no existe dentro del contexto activo.")
+                return updated
 
         raise ValueError(
             f"Unsupported cognitive capability: "

@@ -31,5 +31,20 @@ asyncio_mode = "auto"
 addopts = ["--import-mode=importlib"]
 python_classes = ["Test*"]
 python_files = ["test_*.py"]
-# No recolectar copias de respaldo: contienen tests con nombres duplicados.
-norecursedirs = [".git", ".venv", "venv", "backups", "dist", "build", "node_modules", ".pytest_cache", "__pycache__"]
+
+# Incluir la raíz del proyecto para resolver módulos como server.py.
+pythonpath = ["."]
+
+# Excluir respaldos y directorios que no forman parte de la suite activa.
+norecursedirs = [
+    ".git",
+    ".venv",
+    "venv",
+    "backups",
+    "_NEXUS_BACKUP*",
+    "dist",
+    "build",
+    "node_modules",
+    ".pytest_cache",
+    "__pycache__"
+]

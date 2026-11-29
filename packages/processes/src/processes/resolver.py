@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from context import AssistantContext
+from context import AssistantContext, project_ids_for_context
 
 from processes.models import Process
 from processes.store import ProcessStore
@@ -20,14 +20,19 @@ class ProcessResolver:
 
         user = context.user
         organization = context.organization
-        project_ids = {
-            project.id
-            for project in context.projects
-        }
+        project_ids = project_ids_for_context(context)
 
         resolved: list[Process] = []
 
         for process in processes:
+            # Los recursos ligados a un proyecto solo son visibles
+            # dentro del proyecto activo; no heredan visibilidad global
+            # por coincidir también el usuario o la organización.
+            if process.project_id is not None:
+                if process.project_id in project_ids:
+                    resolved.append(process)
+                continue
+
             if user is not None and process.user_id == user.id:
                 resolved.append(process)
                 continue
@@ -39,10 +44,5 @@ class ProcessResolver:
                 resolved.append(process)
                 continue
 
-            if (
-                process.project_id is not None
-                and process.project_id in project_ids
-            ):
-                resolved.append(process)
 
         return resolved

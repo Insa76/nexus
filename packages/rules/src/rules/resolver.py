@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from context import AssistantContext
+from context import AssistantContext, project_ids_for_context
 
 from rules.models import Rule
 from rules.store import RuleStore
@@ -20,14 +20,19 @@ class RuleResolver:
 
         user = context.user
         organization = context.organization
-        project_ids = {
-            project.id
-            for project in context.projects
-        }
+        project_ids = project_ids_for_context(context)
 
         resolved: list[Rule] = []
 
         for rule in rules:
+            # Los recursos ligados a un proyecto solo son visibles
+            # dentro del proyecto activo; no heredan visibilidad global
+            # por coincidir también el usuario o la organización.
+            if rule.project_id is not None:
+                if rule.project_id in project_ids:
+                    resolved.append(rule)
+                continue
+
             if user is not None and rule.user_id == user.id:
                 resolved.append(rule)
                 continue
@@ -39,10 +44,5 @@ class RuleResolver:
                 resolved.append(rule)
                 continue
 
-            if (
-                rule.project_id is not None
-                and rule.project_id in project_ids
-            ):
-                resolved.append(rule)
 
         return resolved

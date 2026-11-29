@@ -56,11 +56,24 @@ def test_tasks_processes_rules_and_documents_survive_reopen(tmp_path: Path) -> N
 def test_active_context_selection_survives_store_reopen(tmp_path: Path) -> None:
     database = tmp_path / "assistant.db"
     store = ContextStore(database)
-    store.set_active_context(user_id="user-1", organization_id="org-1")
+    organization = OrganizationProfile.create("Acme")
+    user = UserProfile.create("Ana", organization_id=organization.id)
+    project = ProjectContext.create("Proyecto activo", organization.id)
+    store.add_organization(organization)
+    store.add_user(user)
+    store.add_project(project)
+    store.set_active_context(user_id=user.id, organization_id=organization.id, project_id=project.id)
     store.close()
 
     reopened = ContextStore(database)
-    assert reopened.get_active_context() == ("user-1", "org-1")
+    assert reopened.get_active_context() == (user.id, organization.id)
+    assert reopened.get_active_project_id() == project.id
+    context = reopened.build_context(
+        user_id=user.id,
+        organization_id=organization.id,
+        project_id=reopened.get_active_project_id(),
+    )
+    assert context.metadata["active_project_id"] == project.id
     reopened.close()
 
 

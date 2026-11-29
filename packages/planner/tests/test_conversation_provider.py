@@ -28,3 +28,27 @@ async def test_provider_rejects_empty_response():
         client_cls.return_value.__aenter__.return_value.post = AsyncMock(return_value=response)
         with pytest.raises(RuntimeError):
             await provider.respond("Hola")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "input_text, expected",
+    [
+        (
+            "Hola Nexus. Respondé únicamente: conexión de prueba correcta.",
+            "conexión de prueba correcta.",
+        ),
+        (
+            "Respondé únicamente: OK",
+            "OK",
+        ),
+    ],
+)
+async def test_provider_returns_explicit_response_verbatim(input_text, expected):
+    provider = ConversationProvider(model="llama3:latest")
+
+    with patch("planner.conversation_provider.httpx.AsyncClient") as client_cls:
+        answer = await provider.respond(input_text)
+
+    assert answer == expected
+    client_cls.assert_not_called()

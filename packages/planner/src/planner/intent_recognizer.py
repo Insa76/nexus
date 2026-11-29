@@ -77,6 +77,19 @@ class IntentRecognizer:
             )
 
             if (
+                first_intent.action == "processes.list"
+                and second_intent.action == "processes.list"
+            ):
+                # Algunas instrucciones nombran el dominio y luego repiten
+                # qué resultado debe devolverse; eso es una sola consulta.
+                return Intent(
+                    action="processes.list",
+                    confidence=min(first_intent.confidence, second_intent.confidence),
+                    parameters={},
+                    original_text=text,
+                )
+
+            if (
                 first_intent.action != "system.unknown"
                 and second_intent.action != "system.unknown"
             ):
@@ -118,6 +131,30 @@ class IntentRecognizer:
         previous_intent: Intent | None = None,
     ) -> Intent:
         text = original_text or normalized
+
+        # Lectura del dominio cognitivo Processes. Se mantiene separada de
+        # system.process_list, que enumera procesos del sistema operativo.
+        cognitive_process_list_patterns = (
+            r"\bprocesses\.list\b",
+            r"^\s*[¿¡]?\s*(?:consult[aá]|mostr[aá]me|list[aá]|listar|devolv[eé]|enumer[aá]|obten[eé])\b.*"
+            r"\bdominio\s+cognitivo\b.*\bprocesses\b",
+            r"\bprocesos?\b(?=.*\b(?:contexto|proyecto|organizacion|organización|nexus)\b)"
+            r"(?=.*\b(?:visibles?|disponibles|registrados?|guardados?|definidos?|existentes?)\b)",
+            r"\b(?:visibles?|disponibles|registrados?|guardados?|definidos?|existentes?)\b.*"
+            r"\bprocesos?\b.*\b(?:contexto|proyecto|organizacion|organización|nexus)\b",
+            r"\bprocesos?\b.*\b(?:del|en el)\s+(?:contexto|proyecto)\b",
+        )
+
+        if any(
+            re.search(pattern, normalized, re.IGNORECASE)
+            for pattern in cognitive_process_list_patterns
+        ):
+            return Intent(
+                action="processes.list",
+                confidence=1.0,
+                original_text=text,
+                parameters={},
+            )
 
                 #
         # Semantic memory lookup by topic

@@ -67,6 +67,17 @@ class ContextBuilder:
         self._context_providers = tuple(
             context_providers
         )
+    def set_assistant_context(
+        self,
+        assistant_context: AssistantContext,
+    ) -> None:
+        """Actualiza el contexto predeterminado usado por build()."""
+        if not isinstance(assistant_context, AssistantContext):
+            raise TypeError(
+                "assistant_context debe ser una instancia de AssistantContext."
+            )
+
+        self._assistant_context = assistant_context
 
     def build(
         self,

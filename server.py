@@ -22,6 +22,7 @@ import subprocess
 import threading
 import secrets
 import time
+from functools import wraps
 from http.cookies import SimpleCookie
 from dataclasses import fields, is_dataclass, replace
 from enum import Enum
@@ -39,6 +40,7 @@ from documents.models import Document
 from documents.artifacts import DocumentArtifact
 from documents.sources import DocumentSource
 from context.models import UserProfile, OrganizationProfile, ProjectContext
+from context.project_scope import project_ids_for_context
 from tasks.reminder_lifecycle import InvalidReminderTransition
 from tasks.lifecycle import transition_task, InvalidTaskTransition
 from presence.presence_service import PresenceService
@@ -66,7 +68,7 @@ CONSOLE_DIST_DIR = Path(os.environ.get(
 # El Engine mantiene WorkingMemory en memoria.
 # Serializamos las ejecuciones para evitar que
 # dos solicitudes modifiquen la memoria simultáneamente.
-engine_lock = threading.Lock()
+engine_lock = threading.RLock()
 assistant_loop: asyncio.AbstractEventLoop | None = None
 http_server: ThreadingHTTPServer | None = None
 
@@ -75,6 +77,15 @@ voice_lock = threading.RLock()
 voice_process: subprocess.Popen[str] | None = None
 voice_clients: set[queue.Queue[dict[str, Any]]] = set()
 http_shutdown_event = threading.Event()
+
+
+def _engine_locked(method):
+    """Serialize a REST operation with active-context transitions."""
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with engine_lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 # Sesiones efímeras para la consola web en navegador. El secreto permanece
 # en una cookie HttpOnly y nunca se expone al JavaScript de la interfaz.
@@ -906,12 +917,16 @@ class NexusHandler(BaseHTTPRequestHandler):
             return
 
         if urlsplit(self.path).path == "/api/context/active":
-            selection = engine.context_store.get_active_context()
+            with engine_lock:
+                selection = engine.context_store.get_active_context()
+                active_project_id = engine.context_store.get_active_project_id()
+                active_context = engine.assistant_context.to_dict()
             self._send_json({
                 "success": True,
                 "user_id": selection[0] if selection else None,
                 "organization_id": selection[1] if selection else None,
-                "context": engine.assistant_context.to_dict(),
+                "active_project_id": active_project_id,
+                "context": active_context,
             })
             return
 
@@ -925,10 +940,26 @@ class NexusHandler(BaseHTTPRequestHandler):
             "/api/documents": lambda: engine.document_services.document_store.list(),
             "/api/executions": lambda: engine.runtime.execution_store.list(),
         }
-        getter = resource_getters.get(urlsplit(self.path).path)
+        resource_path = urlsplit(self.path).path
+        getter = resource_getters.get(resource_path)
         if getter is not None:
-            values = getter()
-            self._send_json({"success": True, "items": self._json_safe(values), "count": len(values)})
+            # Capture the collection and evaluate its visibility against one
+            # stable context. Context activation cannot interleave this read.
+            with engine_lock:
+                values = getter()
+                if resource_path == "/api/tasks":
+                    task_access = getattr(engine, "task_cognitive_access", None)
+                    visible_tasks = getattr(task_access, "visible_tasks_for_context", None)
+                    if callable(visible_tasks):
+                        context = getattr(engine, "assistant_context", None)
+                        visible_ids = {task.id for task in visible_tasks(context)}
+                        values = [item for item in values if item.id in visible_ids]
+                    else:
+                        values = [item for item in values if self._resource_is_visible_in_active_context(item)]
+                elif resource_path in {"/api/processes", "/api/rules", "/api/documents"}:
+                    values = [item for item in values if self._resource_is_visible_in_active_context(item)]
+                response = {"success": True, "items": self._json_safe(values), "count": len(values)}
+            self._send_json(response)
             return
 
         self.send_error(404)
@@ -936,6 +967,37 @@ class NexusHandler(BaseHTTPRequestHandler):
     # =========================================================
     # ASSISTANT LAYER RESOURCE HELPERS
     # =========================================================
+
+    @staticmethod
+    def _resource_is_visible_in_active_context(resource: Any) -> bool:
+        """Apply the same project/user/organization boundary to REST resources.
+
+        Project-bound resources are visible only when their project is in the
+        explicitly active project scope. Unscoped resources retain the resolver
+        policy: they must belong to the active user or organization.
+        """
+        context = getattr(engine, "assistant_context", None)
+        if context is None:
+            return False
+
+        if isinstance(resource, Task):
+            task_access = getattr(engine, "task_cognitive_access", None)
+            visible_tasks = getattr(task_access, "visible_tasks_for_context", None)
+            if callable(visible_tasks):
+                return any(task.id == resource.id for task in visible_tasks(context))
+
+        project_id = getattr(resource, "project_id", None)
+        if project_id is not None:
+            return project_id in project_ids_for_context(context)
+
+        user = getattr(context, "user", None)
+        organization = getattr(context, "organization", None)
+        resource_user_id = getattr(resource, "user_id", None)
+        resource_organization_id = getattr(resource, "organization_id", None)
+        return bool(
+            (user is not None and resource_user_id == user.id)
+            or (organization is not None and resource_organization_id == organization.id)
+        )
 
     def _read_json_payload(self) -> dict[str, Any] | None:
         try:
@@ -956,29 +1018,50 @@ class NexusHandler(BaseHTTPRequestHandler):
             return None
         return payload
 
+    @staticmethod
+    def _sync_active_assistant_context_locked() -> Any:
+        """Refresh the Engine context from the persisted active selection.
+
+        Caller must hold engine_lock so context mutations, activation and
+        cognitive executions observe one serialized context transition.
+        """
+        context = engine.context_store.build_active_context()
+        engine.set_assistant_context(context)
+        return context
+
     def _activate_context(self) -> None:
         payload = self._read_json_payload()
         if payload is None:
             return
         user_id = payload.get("user_id")
         organization_id = payload.get("organization_id")
+        project_id = payload.get("project_id")
         if user_id is not None and not isinstance(user_id, str):
             self._send_json({"success": False, "message": "user_id debe ser texto o null."}, status=400)
             return
         if organization_id is not None and not isinstance(organization_id, str):
             self._send_json({"success": False, "message": "organization_id debe ser texto o null."}, status=400)
             return
-        if user_id and engine.context_store.get_user(user_id) is None:
-            self._send_json({"success": False, "message": "Usuario de contexto no encontrado."}, status=404)
-            return
-        if organization_id and engine.context_store.get_organization(organization_id) is None:
-            self._send_json({"success": False, "message": "Organización de contexto no encontrada."}, status=404)
+        if project_id is not None and not isinstance(project_id, str):
+            self._send_json({"success": False, "message": "project_id debe ser texto o null."}, status=400)
             return
         try:
-            engine.context_store.set_active_context(user_id=user_id, organization_id=organization_id)
-            context = engine.context_store.build_context(user_id=user_id, organization_id=organization_id)
+            # Validate references, persist the selection and swap the Engine
+            # context in one critical section. Concurrent profile mutations or
+            # activations cannot invalidate the validated selection in between.
             with engine_lock:
-                engine.set_assistant_context(context)
+                if user_id and engine.context_store.get_user(user_id) is None:
+                    self._send_json({"success": False, "message": "Usuario de contexto no encontrado."}, status=404)
+                    return
+                if organization_id and engine.context_store.get_organization(organization_id) is None:
+                    self._send_json({"success": False, "message": "Organización de contexto no encontrada."}, status=404)
+                    return
+                engine.context_store.set_active_context(
+                    user_id=user_id,
+                    organization_id=organization_id,
+                    project_id=project_id,
+                )
+                context = self._sync_active_assistant_context_locked()
             self._send_json({
                 "success": True,
                 "context": context.to_dict(),
@@ -1015,6 +1098,7 @@ class NexusHandler(BaseHTTPRequestHandler):
         )
         return engine.document_services.document_store.add(document)
 
+    @_engine_locked
     def _ingest_document(self, path: str) -> bool:
         prefix = "/api/documents/"
         suffix = "/ingest"
@@ -1022,7 +1106,8 @@ class NexusHandler(BaseHTTPRequestHandler):
             return False
         document_id = path[len(prefix):-len(suffix)].strip("/")
         document = engine.document_services.document_store.get(document_id)
-        if document is None:
+        if document is None or not self._resource_is_visible_in_active_context(document):
+            # No revelar si el identificador existe en otro proyecto.
             self._send_json({"success": False, "message": "Documento no encontrado."}, status=404)
             return True
         if document.mime_type not in {"text/plain", "text/markdown"}:
@@ -1040,6 +1125,7 @@ class NexusHandler(BaseHTTPRequestHandler):
             self._send_json({"success": False, "message": str(exc)}, status=500)
         return True
 
+    @_engine_locked
     def _create_assistant_resource(self, path: str) -> bool:
         factories = {
             "/api/context/users": lambda p: engine.context_store.add_user(UserProfile.create(
@@ -1079,6 +1165,14 @@ class NexusHandler(BaseHTTPRequestHandler):
         if path == "/api/context/projects" and not payload.get("organization_id"):
             self._send_json({"success": False, "message": "organization_id es obligatorio para un proyecto."}, status=400)
             return True
+        if path in {"/api/tasks", "/api/processes", "/api/rules", "/api/documents"}:
+            requested_project_id = payload.get("project_id")
+            if requested_project_id is not None:
+                context = getattr(engine, "assistant_context", None)
+                visible_project_ids = project_ids_for_context(context) if context is not None else frozenset()
+                if requested_project_id not in visible_project_ids:
+                    self._send_json({"success": False, "message": "El proyecto indicado no pertenece al contexto activo."}, status=404)
+                    return True
         try:
             result = factory(payload)
             self._send_json({"success": True, "item": self._json_safe(result)}, status=201)
@@ -1088,6 +1182,7 @@ class NexusHandler(BaseHTTPRequestHandler):
             self._send_json({"success": False, "message": str(exc)}, status=500)
         return True
 
+    @_engine_locked
     def _delete_assistant_resource(self, path: str) -> bool:
         context_prefixes = {
             "/api/context/users/": engine.context_store.remove_user,
@@ -1100,7 +1195,10 @@ class NexusHandler(BaseHTTPRequestHandler):
                 if not item_id or "/" in item_id:
                     self._send_json({"success": False, "message": "ID inválido."}, status=400)
                     return True
-                removed = remover(item_id)
+                with engine_lock:
+                    removed = remover(item_id)
+                    if removed is not None:
+                        self._sync_active_assistant_context_locked()
                 if removed is None:
                     self._send_json({"success": False, "message": "Recurso no encontrado."}, status=404)
                 else:
@@ -1117,6 +1215,14 @@ class NexusHandler(BaseHTTPRequestHandler):
                 item_id = path[len(prefix):].strip()
                 if not item_id or "/" in item_id:
                     self._send_json({"success": False, "message": "ID inválido."}, status=400)
+                    return True
+                current = (
+                    engine.document_services.document_store.get(item_id)
+                    if prefix == "/api/documents/"
+                    else store.get(item_id)
+                )
+                if current is None or not self._resource_is_visible_in_active_context(current):
+                    self._send_json({"success": False, "message": "Recurso no encontrado."}, status=404)
                     return True
                 removed = store.remove_document(item_id) if prefix == "/api/documents/" else store.remove(item_id)
                 if removed is None:
@@ -1371,6 +1477,31 @@ class NexusHandler(BaseHTTPRequestHandler):
             self._activate_context()
             return
 
+        if request_path == "/api/confirm":
+            payload = self._read_json_payload()
+            if payload is None:
+                return
+            token = payload.get("token")
+            approved = payload.get("approved")
+            if not isinstance(token, str) or not token:
+                self._send_json({"success": False, "message": "El token de confirmación es obligatorio."}, status=400)
+                return
+            if not isinstance(approved, bool):
+                self._send_json({"success": False, "message": "approved debe ser true o false."}, status=400)
+                return
+            try:
+                with engine_lock:
+                    result = engine.confirm_cognitive_operation(token, approved=approved)
+                self._send_json({
+                    "success": result.success,
+                    "message": result.message,
+                    "output": result.output,
+                    "metadata": result.metadata,
+                }, status=200 if result.success else 400)
+            except Exception as exc:
+                self._send_json({"success": False, "message": str(exc)}, status=500)
+            return
+
         if self._ingest_document(request_path):
             return
 
@@ -1614,6 +1745,7 @@ class NexusHandler(BaseHTTPRequestHandler):
     # RESOURCE UPDATE
     # =========================================================
 
+    @_engine_locked
     def do_PUT(self) -> None:
         if self._reject_untrusted_request():
             return
@@ -1640,18 +1772,31 @@ class NexusHandler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         store, model_type, status_type = stores[resource]
-        getter = {
+        context_getters = {
             "context/users": engine.context_store.get_user,
             "context/organizations": engine.context_store.get_organization,
             "context/projects": engine.context_store.get_project,
-        }.get(resource, store.get)
-        current = getter(item_id)
-        if current is None:
+        }
+        getter = context_getters.get(resource)
+        current = getter(item_id) if getter is not None else store.get(item_id)
+        if current is None or (
+            resource in {"tasks", "processes", "rules", "documents"}
+            and not self._resource_is_visible_in_active_context(current)
+        ):
             self._send_json({"success": False, "message": "Recurso no encontrado."}, status=404)
             return
         payload = self._read_json_payload()
         if payload is None:
             return
+        if resource in {"tasks", "processes", "rules", "documents"}:
+            immutable_scope_fields = {"user_id", "organization_id", "project_id"}
+            attempted_scope_changes = immutable_scope_fields.intersection(payload)
+            if attempted_scope_changes:
+                self._send_json({
+                    "success": False,
+                    "message": "Los campos de pertenencia (user_id, organization_id, project_id) no se pueden modificar desde esta API.",
+                }, status=400)
+                return
         allowed = {item.name for item in fields(model_type)} - {"id", "created_at"}
         changes = {key: value for key, value in payload.items() if key in allowed}
         if "status" in changes and status_type is not None:
@@ -1689,7 +1834,12 @@ class NexusHandler(BaseHTTPRequestHandler):
             "context/projects": engine.context_store.update_project,
         }
         try:
-            updaters[resource](updated) if resource in updaters else store.update(updated)
+            if resource in updaters:
+                with engine_lock:
+                    updaters[resource](updated)
+                    self._sync_active_assistant_context_locked()
+            else:
+                store.update(updated)
             self._send_json({"success": True, "item": self._json_safe(updated)})
         except (TypeError, ValueError, KeyError) as exc:
             self._send_json({"success": False, "message": str(exc)}, status=400)
@@ -1698,6 +1848,7 @@ class NexusHandler(BaseHTTPRequestHandler):
     # REMINDER CANCELLATION
     # =========================================================
 
+    @_engine_locked
     def do_DELETE(self) -> None:
 
         if self._reject_untrusted_request():
@@ -1908,6 +2059,7 @@ def main() -> None:
                 stores = [
                     engine.runtime.execution_store,
                     engine.episode_memory,
+                    engine.conversation_memory,
                     engine.context_store,
                     engine.task_store,
                     engine.process_store,

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 import re
+import secrets
 from memory import WorkingMemory
 from memory.episode import Episode
 from memory.episode_memory import EpisodeMemory
@@ -31,13 +32,17 @@ from presence.presence_event_bus import PresenceEventBus
 from documents.capability import DocumentCapability
 from documents.cognitive import DocumentCognitiveAccess
 from engine.cognitive_capabilities import CognitiveCapabilityRouter
+from engine.cognitive_capabilities import CognitiveCapabilityInvocation
 from processes.capability import ProcessCapability
 from processes.cognitive import ProcessCognitiveAccess
 from rules.capability import RuleCapability
 from rules.cognitive import RuleCognitiveAccess
 from tasks.capability import TaskCapability
 from tasks.cognitive import TaskCognitiveAccess
-from tasks.models import Task
+from tasks.models import Task, TaskStatus
+from tasks.lifecycle import can_transition
+from processes.models import ProcessStatus
+from rules.models import RuleStatus
 from documents.file_writer import WrittenFile
 
 
@@ -122,6 +127,7 @@ class Engine:
         self._task_cognitive_access = task_cognitive_access
         self._default_actor_id = default_actor_id
         self._default_actor_type = default_actor_type
+        self._pending_cognitive_operations: dict[str, dict[str, object]] = {}
         self._objective_factory = ObjectiveFactory()
 
         self._memory = (
@@ -333,6 +339,11 @@ class Engine:
         """
         return self._assistant_context
 
+    @property
+    def conversation_memory(self) -> ConversationMemory:
+        """Expose the durable transcript store for orderly application shutdown."""
+        return self._conversation_memory
+
     def set_assistant_context(
         self,
         context: AssistantContext,
@@ -349,7 +360,274 @@ class Engine:
                 "context debe ser una instancia de AssistantContext."
             )
 
+        # Keep the Engine and its ContextBuilder on the same active context.
+        # ContextBuilder also supports direct build() calls without an explicit
+        # assistant_context override, so its configured default must stay in sync.
+        self._context_builder.set_assistant_context(context)
         self._assistant_context = context
+
+    def _cognitive_scope_snapshot(self) -> tuple[str | None, str | None, str | None]:
+        return (
+            self._assistant_context.user.id if self._assistant_context.user else None,
+            self._assistant_context.organization.id if self._assistant_context.organization else None,
+            self._assistant_context.metadata.get("active_project_id"),
+        )
+
+    def _propose_cognitive_mutation(
+        self,
+        invocation: CognitiveCapabilityInvocation,
+    ) -> ExecutionResult:
+        """Validate and queue a context-bound mutation without writing data."""
+        router = self._cognitive_capability_router
+        if router is None:
+            return ExecutionResult(success=False, message="La capability cognitiva no está disponible.", output={"status": "unavailable"})
+
+        capability = invocation.capability
+        operation = invocation.operation
+        action = f"{capability}.{operation}"
+        parameters = dict(invocation.parameters)
+        entity_labels = {"tasks": "tarea", "processes": "proceso", "rules": "regla"}
+        entity_label = entity_labels[capability]
+        display_name = ""
+        change_details = ""
+
+        try:
+            if capability == "tasks":
+                if operation == "create":
+                    title = parameters.get("title")
+                    priority = parameters.get("priority", "normal")
+                    description = parameters.get("description")
+                    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
+                        raise ValueError("La tarea necesita un título válido de hasta 200 caracteres.")
+                    if priority not in {"low", "normal", "high", "urgent"}:
+                        raise ValueError("La prioridad debe ser low, normal, high o urgent.")
+                    if description is not None and (not isinstance(description, str) or len(description) > 4000):
+                        raise ValueError("La descripción debe ser texto de hasta 4000 caracteres.")
+                    parameters["title"] = title.strip()
+                    display_name = title.strip()
+                    change_details = f"Prioridad: {priority}. Se guardará en el contexto activo."
+                else:
+                    reference = parameters.get("task_id") or parameters.get("task_reference")
+                    if not isinstance(reference, str) or not reference.strip():
+                        raise ValueError("Indicá qué tarea querés modificar.")
+                    preview = router.get_task(task_id=reference, context=self._assistant_context)
+                    if preview is None:
+                        raise ValueError("No encontré esa tarea dentro del contexto activo.")
+                    parameters["task_id"] = preview.id
+                    parameters.pop("task_reference", None)
+                    display_name = preview.title
+                    if operation == "update":
+                        fields = [key for key in ("title", "description", "priority") if parameters.get(key) is not None]
+                        if not fields:
+                            raise ValueError("Indicá qué dato de la tarea querés actualizar.")
+                        title = parameters.get("title")
+                        description = parameters.get("description")
+                        priority = parameters.get("priority")
+                        if title is not None and (not isinstance(title, str) or not title.strip() or len(title.strip()) > 200):
+                            raise ValueError("El título debe contener entre 1 y 200 caracteres.")
+                        if description is not None and (not isinstance(description, str) or len(description) > 4000):
+                            raise ValueError("La descripción debe ser texto de hasta 4000 caracteres.")
+                        if priority is not None and priority not in {"low", "normal", "high", "urgent"}:
+                            raise ValueError("La prioridad debe ser low, normal, high o urgent.")
+                        if title is not None:
+                            parameters["title"] = title.strip()
+                        change_details = "Campos a modificar: " + ", ".join(fields) + "."
+                    else:
+                        try:
+                            target = TaskStatus(parameters.get("target_status"))
+                        except (TypeError, ValueError) as exc:
+                            raise ValueError("Indicá un estado válido: in_progress, completed o cancelled.") from exc
+                        if not can_transition(preview.status, target):
+                            raise ValueError(f"No se puede cambiar la tarea de {preview.status.value} a {target.value}.")
+                        parameters["target_status"] = target.value
+                        change_details = f"Nuevo estado: {target.value}."
+
+            elif capability == "processes":
+                if operation == "create":
+                    name = parameters.get("name")
+                    description = parameters.get("description")
+                    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 200:
+                        raise ValueError("El nombre del proceso debe contener entre 1 y 200 caracteres.")
+                    if description is not None and (not isinstance(description, str) or len(description) > 4000):
+                        raise ValueError("La descripción debe ser texto de hasta 4000 caracteres.")
+                    parameters["name"] = name.strip()
+                    display_name = name.strip()
+                    change_details = "Se creará dentro del contexto activo."
+                else:
+                    reference = parameters.get("process_id") or parameters.get("process_reference")
+                    if not isinstance(reference, str) or not reference.strip():
+                        raise ValueError("Indicá qué proceso querés modificar.")
+                    preview = router.get_process(process_id=reference, context=self._assistant_context)
+                    if preview is None:
+                        raise ValueError("No encontré ese proceso dentro del contexto activo.")
+                    parameters["process_id"] = preview.id
+                    parameters.pop("process_reference", None)
+                    display_name = preview.name
+                    if operation == "update":
+                        fields = [key for key in ("name", "description") if parameters.get(key) is not None]
+                        if not fields:
+                            raise ValueError("Indicá qué dato del proceso querés actualizar.")
+                        name = parameters.get("name")
+                        description = parameters.get("description")
+                        if name is not None and (not isinstance(name, str) or not name.strip() or len(name.strip()) > 200):
+                            raise ValueError("El nombre debe contener entre 1 y 200 caracteres.")
+                        if description is not None and (not isinstance(description, str) or len(description) > 4000):
+                            raise ValueError("La descripción debe ser texto de hasta 4000 caracteres.")
+                        if name is not None:
+                            parameters["name"] = name.strip()
+                        change_details = "Campos a modificar: " + ", ".join(fields) + "."
+                    else:
+                        try:
+                            target = ProcessStatus(parameters.get("target_status"))
+                        except (TypeError, ValueError) as exc:
+                            raise ValueError("Indicá un estado válido: in_progress, completed o cancelled.") from exc
+                        allowed = {
+                            ProcessStatus.PENDING: {ProcessStatus.IN_PROGRESS, ProcessStatus.CANCELLED},
+                            ProcessStatus.IN_PROGRESS: {ProcessStatus.COMPLETED, ProcessStatus.CANCELLED},
+                            ProcessStatus.COMPLETED: set(),
+                            ProcessStatus.CANCELLED: set(),
+                        }
+                        if target not in allowed[preview.status]:
+                            raise ValueError(f"No se puede cambiar el proceso de {preview.status.value} a {target.value}.")
+                        parameters["target_status"] = target.value
+                        change_details = f"Nuevo estado: {target.value}."
+
+            else:  # rules
+                if operation == "create":
+                    name = parameters.get("name")
+                    description = parameters.get("description")
+                    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 200:
+                        raise ValueError("El nombre de la regla debe contener entre 1 y 200 caracteres.")
+                    if description is not None and (not isinstance(description, str) or len(description) > 4000):
+                        raise ValueError("La descripción debe ser texto de hasta 4000 caracteres.")
+                    parameters["name"] = name.strip()
+                    display_name = name.strip()
+                    change_details = "Se creará dentro del contexto activo."
+                else:
+                    reference = parameters.get("rule_id") or parameters.get("rule_reference")
+                    if not isinstance(reference, str) or not reference.strip():
+                        raise ValueError("Indicá qué regla querés modificar.")
+                    preview = router.get_rule(rule_id=reference, context=self._assistant_context)
+                    if preview is None:
+                        raise ValueError("No encontré esa regla dentro del contexto activo.")
+                    parameters["rule_id"] = preview.id
+                    parameters.pop("rule_reference", None)
+                    display_name = preview.name
+                    if operation == "update":
+                        fields = [key for key in ("name", "description") if parameters.get(key) is not None]
+                        if not fields:
+                            raise ValueError("Indicá qué dato de la regla querés actualizar.")
+                        name = parameters.get("name")
+                        description = parameters.get("description")
+                        if name is not None and (not isinstance(name, str) or not name.strip() or len(name.strip()) > 200):
+                            raise ValueError("El nombre debe contener entre 1 y 200 caracteres.")
+                        if description is not None and (not isinstance(description, str) or len(description) > 4000):
+                            raise ValueError("La descripción debe ser texto de hasta 4000 caracteres.")
+                        if name is not None:
+                            parameters["name"] = name.strip()
+                        change_details = "Campos a modificar: " + ", ".join(fields) + "."
+                    else:
+                        try:
+                            target = RuleStatus(parameters.get("target_status"))
+                        except (TypeError, ValueError) as exc:
+                            raise ValueError("Indicá un estado válido: active o inactive.") from exc
+                        parameters["target_status"] = target.value
+                        change_details = f"Nuevo estado: {target.value}."
+
+            normalized = CognitiveCapabilityInvocation(capability, operation, parameters)
+            router.authorize_invocation(normalized)
+        except PermissionError as exc:
+            return ExecutionResult(success=False, message=str(exc), output={"status": "unauthorized"})
+        except (TypeError, ValueError) as exc:
+            return ExecutionResult(success=False, message=str(exc), output={"status": "invalid_parameters"})
+
+        now = time.monotonic()
+        self._pending_cognitive_operations = {
+            key: value for key, value in self._pending_cognitive_operations.items()
+            if float(value["expires_at"]) > now
+        }
+        if len(self._pending_cognitive_operations) >= 100:
+            return ExecutionResult(success=False, message="Hay demasiadas operaciones pendientes. Resolvé alguna antes de continuar.", output={"status": "pending_limit"})
+
+        token = secrets.token_urlsafe(32)
+        self._pending_cognitive_operations[token] = {
+            "action": action,
+            "parameters": parameters,
+            "scope": self._cognitive_scope_snapshot(),
+            "expires_at": now + 300,
+        }
+        message = f"NEXUS propone {operation.replace('_', ' ')} de {entity_label}: {display_name}. {change_details} Confirmá para guardar el cambio."
+        result = ExecutionResult(
+            success=True,
+            message=message,
+            output={"status": "confirmation_required", "operation": action, "proposed_parameters": parameters},
+            metadata={"action": action, "confirmation_required": True, "confirmation_token": token, "confirmation_expires_in": 300, "response": message},
+        )
+        self._memory.add("execution_result", {"success": True, "message": message, "output": result.output, "metadata": result.metadata})
+        self._conversation_memory.add("assistant", message, {"action": action, "confirmation_required": True})
+        self._presence_events.emit_state("needs_confirmation", message="NEXUS espera confirmación para guardar el cambio.", data={"action": action})
+        return result
+
+    def confirm_cognitive_operation(self, token: str, *, approved: bool) -> ExecutionResult:
+        """Consume one pending mutation and revalidates scope and authorization."""
+        if not isinstance(approved, bool):
+            return ExecutionResult(success=False, message="La aprobación debe ser un valor booleano explícito.", output={"status": "invalid_approval"})
+        if not isinstance(token, str) or not token:
+            return ExecutionResult(success=False, message="Token de confirmación inválido.", output={"status": "invalid_token"})
+        pending = self._pending_cognitive_operations.pop(token, None)
+        if pending is None:
+            return ExecutionResult(success=False, message="La confirmación no existe, expiró o ya fue utilizada.", output={"status": "not_found"})
+        if time.monotonic() > float(pending["expires_at"]):
+            return ExecutionResult(success=False, message="La propuesta expiró. Volvé a solicitar la operación.", output={"status": "expired"})
+        if not approved:
+            result = ExecutionResult(success=True, message="Operación cancelada. No se modificaron los datos.", output={"status": "cancelled"}, metadata={"confirmed": False})
+            self._presence_events.emit_state("idle", message=result.message, data={"status": "cancelled"})
+            return result
+        if self._cognitive_scope_snapshot() != pending["scope"]:
+            return ExecutionResult(success=False, message="El contexto activo cambió. La operación fue cancelada por seguridad.", output={"status": "scope_changed"})
+        router = self._cognitive_capability_router
+        if router is None:
+            return ExecutionResult(success=False, message="La capability cognitiva solicitada no está disponible.", output={"status": "unavailable"})
+        action = str(pending["action"])
+        invocation = router.select(action=action, parameters=dict(pending["parameters"]))
+        if invocation is None:
+            return ExecutionResult(success=False, message="La operación ya no está disponible.", output={"status": "unavailable"})
+        try:
+            router.authorize_invocation(invocation)
+            resource = router.invoke(invocation, context={}, assistant_context=self._assistant_context)
+        except PermissionError as exc:
+            return ExecutionResult(success=False, message=str(exc), output={"status": "unauthorized"})
+        except Exception as exc:
+            return ExecutionResult(success=False, message=f"No se pudo completar la operación: {exc}", output={"status": "failed"})
+        if resource is None:
+            return ExecutionResult(success=False, message="El recurso ya no existe dentro del contexto activo.", output={"status": "not_found"})
+
+        resource_name = getattr(resource, "name", getattr(resource, "title", "recurso"))
+        resource_data = {
+            "id": resource.id,
+            "name": resource_name,
+            "description": getattr(resource, "description", None),
+            "status": resource.status.value,
+            "user_id": getattr(resource, "user_id", None),
+            "organization_id": getattr(resource, "organization_id", None),
+            "project_id": getattr(resource, "project_id", None),
+            "created_at": resource.created_at.isoformat(),
+        }
+        if hasattr(resource, "priority"):
+            resource_data["priority"] = resource.priority
+        if hasattr(resource, "due_at"):
+            resource_data["due_at"] = resource.due_at.isoformat() if resource.due_at else None
+        singular = {"tasks": "task", "processes": "process", "rules": "rule"}[action.split(".", 1)[0]]
+        result = ExecutionResult(
+            success=True,
+            message=f"Operación confirmada: {singular} {resource_name}.",
+            output={"operation": action, "status": "completed", singular: resource_data},
+            metadata={"action": action, "confirmed": True, "verified_persisted": True},
+        )
+        self._memory.add("execution_result", {"success": True, "message": result.message, "output": result.output, "metadata": result.metadata})
+        self._conversation_memory.add("assistant", result.message, {"action": action, "confirmed": True})
+        self._presence_events.emit_state("completed", message=result.message, data={"action": action, "success": True})
+        return result
 
     @property
     def task_capability(self) -> TaskCapability | None:
@@ -821,6 +1099,7 @@ class Engine:
 
         cognitive_capability = None
         cognitive_capability_result = None
+        is_cognitive_mutation = False
 
         if self._cognitive_capability_router is not None:
             cognitive_capability = self._cognitive_capability_router.select(
@@ -829,6 +1108,13 @@ class Engine:
             )
 
         if cognitive_capability is not None:
+            is_cognitive_mutation = (
+                (cognitive_capability.capability == "tasks" and cognitive_capability.operation in {"create", "update", "transition"})
+                or (cognitive_capability.capability == "processes" and cognitive_capability.operation in {"create", "update", "transition"})
+                or (cognitive_capability.capability == "rules" and cognitive_capability.operation in {"create", "update", "set_status"})
+            )
+
+        if cognitive_capability is not None and not is_cognitive_mutation:
             self._memory.add(
                 "cognitive_capability",
                 {
@@ -931,7 +1217,10 @@ class Engine:
             cognitive_capability_summary = (
                 self._cognitive_capability_router.summarize_operation_result(
                     result=cognitive_capability_result,
-                    operation=cognitive_capability.operation,
+                    operation=(
+                        f"{cognitive_capability.capability}."
+                        f"{cognitive_capability.operation}"
+                    ),
                 )
             )
 
@@ -986,15 +1275,20 @@ class Engine:
         #
 
 
-        if intent.action == "system.unknown":
-            # No permitir que el modelo conversacional afirme haber realizado
-            # acciones operativas para las que no existe una capability.
-            operational_request = re.search(
+        if intent.action in {"system.unknown", "conversation.respond"}:
+            # Las intenciones conversacionales reconocidas llegan directamente
+            # a este circuito. Solo las intenciones desconocidas requieren
+            # comprobar si el usuario intentó una operación no soportada.
+            operational_request = (
+                re.search(
                 r"\b(cre[aá]r?|gener[aá]r?|guard[aá]r?|escrib[ií]r?|"
                 r"envi[aá]r?|mand[aá]r?|public[aá]r?|compr[aá]r?|"
                 r"reserv[aá]r?|elimin[aá]r?|borr[aá]r?|instal[aá]r?|"
                 r"ejecut[aá]r?|abr[ií]r?|descarg[aá]r?)\b",
                 text, re.IGNORECASE,
+                )
+                if intent.action == "system.unknown"
+                else None
             )
             if operational_request:
                 message = (
@@ -1016,6 +1310,11 @@ class Engine:
                 message="NEXUS está preparando una respuesta conversacional.",
                 data={"action": "conversation", "tools_enabled": False},
             )
+            deterministic_output = (
+                intent.action == "conversation.respond"
+                and intent.parameters.get("conversation_kind") == "explicit_output"
+            )
+            conversation_provider_name = "deterministic" if deterministic_output else "ollama"
             history = self._conversation_memory.recent(limit=12)
             try:
                 if self._conversation_provider is None:
@@ -1023,7 +1322,7 @@ class Engine:
                 self._presence_events.emit_state(
                     "responding",
                     message="NEXUS está generando una respuesta.",
-                    data={"provider": "ollama", "tools_enabled": False},
+                    data={"provider": conversation_provider_name, "tools_enabled": False},
                 )
                 message = await self._conversation_provider.respond(
                     text=text,
@@ -1031,7 +1330,7 @@ class Engine:
                     history=history[:-1],
                 )
                 success = True
-                provider_status = "ollama"
+                provider_status = conversation_provider_name
             except Exception as exc:
                 # No se ejecuta ninguna herramienta como fallback conversacional.
                 provider_error = f"{type(exc).__name__}: {str(exc)}"[:900]
@@ -1045,7 +1344,7 @@ class Engine:
                 self._presence_events.emit_state(
                     "error",
                     message="El proveedor conversacional no está disponible.",
-                    data={"provider": "ollama", "error": provider_error},
+                    data={"provider": conversation_provider_name, "error": provider_error},
                 )
 
             self._conversation_memory.add("assistant", message, {"provider": provider_status})
@@ -1063,15 +1362,19 @@ class Engine:
                     "timings": {**timings, "total": time.perf_counter() - total_started_at},
                 },
             )
-            self._memory.add("decision", {
-                "decision_id": "conversation-no-tools",
-                "selected_action": "conversation.respond",
-                "confidence": 1.0,
-                "reason": "Unknown operational intent routed to isolated conversation provider.",
-                "requires_execution": False,
-                "alternatives": [],
-                "metadata": {"kind": "conversation", "tools_enabled": False},
-            })
+            # Para una intención ya reconocida como conversacional, la decisión
+            # registrada antes de este bloque ya es la definitiva. Solo el
+            # fallback de system.unknown necesita reemplazar su decisión inicial.
+            if intent.action == "system.unknown":
+                self._memory.add("decision", {
+                    "decision_id": "conversation-no-tools",
+                    "selected_action": "conversation.respond",
+                    "confidence": 1.0,
+                    "reason": "Unknown intent routed to isolated conversation provider.",
+                    "requires_execution": False,
+                    "alternatives": [],
+                    "metadata": {"kind": "conversation", "tools_enabled": False},
+                })
             self._memory.add("execution_result", {
                 "success": success, "message": message,
                 "output": result.output, "metadata": result.metadata,
@@ -1367,6 +1670,9 @@ class Engine:
 
             return result
 
+        if is_cognitive_mutation and cognitive_capability is not None:
+            return self._propose_cognitive_mutation(cognitive_capability)
+
         #
         # ---------------------------------------------------------
         # 8. OBJECTIVE
@@ -1422,15 +1728,20 @@ class Engine:
 
         stage_started_at = time.perf_counter()
 
-        user = getattr(self._assistant_context, "user", None)
-        actor_id = getattr(user, "id", None)
+        # La identidad de seguridad se configura explícitamente en el
+        # bootstrap. El perfil cognitivo del usuario aporta contexto, pero
+        # no reemplaza al actor autorizado de esta instalación local.
+        actor_id = self._default_actor_id
+        actor_type = self._default_actor_type
 
-        if isinstance(actor_id, str) and actor_id.strip():
-            actor_id = actor_id.strip()
-            actor_type = "user"
-        else:
-            actor_id = self._default_actor_id
-            actor_type = self._default_actor_type
+        # Compatibilidad con instancias Engine construidas fuera del
+        # bootstrap que todavía no reciben una identidad predeterminada.
+        if not actor_id or not actor_type:
+            user = getattr(self._assistant_context, "user", None)
+            profile_actor_id = getattr(user, "id", None)
+            if isinstance(profile_actor_id, str) and profile_actor_id.strip():
+                actor_id = profile_actor_id.strip()
+                actor_type = "user"
 
         execution_context = ExecutionContext(
             objective=objective,

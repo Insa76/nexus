@@ -56,6 +56,9 @@ def test_bootstrap_exposes_all_cognitive_capability_operations():
             "list",
             "processes.list",
         ),
+        ("processes", "create", "processes.create"),
+        ("processes", "update", "processes.update"),
+        ("processes", "transition", "processes.transition"),
         (
             "rules",
             "find_relevant",
@@ -71,6 +74,9 @@ def test_bootstrap_exposes_all_cognitive_capability_operations():
             "list",
             "rules.list",
         ),
+        ("rules", "create", "rules.create"),
+        ("rules", "update", "rules.update"),
+        ("rules", "set_status", "rules.set_status"),
         (
             "tasks",
             "create",
@@ -91,4 +97,6 @@ def test_bootstrap_exposes_all_cognitive_capability_operations():
             "list",
             "tasks.list",
         ),
+        ("tasks", "update", "tasks.update"),
+        ("tasks", "transition", "tasks.transition"),
     }

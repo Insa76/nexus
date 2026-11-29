@@ -15,7 +15,7 @@ def test_rule_capability_router_exposes_rule_operations():
 
     operations = router.available_operations()
 
-    assert len(operations) == 3
+    assert len(operations) == 6
 
     assert {
         (operation.capability, operation.operation, operation.action)
@@ -36,4 +36,7 @@ def test_rule_capability_router_exposes_rule_operations():
             "list",
             "rules.list",
         ),
+        ("rules", "create", "rules.create"),
+        ("rules", "update", "rules.update"),
+        ("rules", "set_status", "rules.set_status"),
     }

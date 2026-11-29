@@ -96,3 +96,44 @@ def test_engine_context_builder_receives_assistant_context():
         assistant["projects"][0]["name"]
         == "NEXUS"
     )
+
+
+
+def test_engine_context_switch_updates_context_builder_default():
+    from unittest.mock import MagicMock
+
+    from engine.engine import Engine
+    from runtime.runtime import Runtime
+
+    first_organization = OrganizationProfile.create(name="Organización A")
+    first_user = UserProfile.create("Usuario A", organization_id=first_organization.id)
+    first_context = AssistantContext(
+        user=first_user,
+        organization=first_organization,
+    )
+
+    second_organization = OrganizationProfile.create(name="Organización B")
+    second_user = UserProfile.create("Usuario B", organization_id=second_organization.id)
+    second_context = AssistantContext(
+        user=second_user,
+        organization=second_organization,
+    )
+
+    runtime = MagicMock(spec=Runtime)
+    runtime.tool_registry = MagicMock()
+    runtime.tool_registry.resolve = MagicMock()
+
+    engine = Engine(
+        runtime=runtime,
+        intent_provider=MagicMock(),
+        assistant_context=first_context,
+    )
+
+    engine.set_assistant_context(second_context)
+
+    assert engine.assistant_context is second_context
+    assert engine._context_builder._assistant_context is second_context
+
+    built = engine._context_builder.build(WorkingMemory())
+    assert built["assistant_context"]["user"]["id"] == second_user.id
+    assert built["assistant_context"]["organization"]["id"] == second_organization.id

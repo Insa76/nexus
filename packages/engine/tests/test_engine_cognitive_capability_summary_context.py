@@ -15,28 +15,26 @@ async def test_engine_passes_cognitive_capability_summary_to_decision():
     intent_provider = MagicMock()
     intent_provider.recognize = AsyncMock(
         return_value=Intent(
-            action="documents.find_relevant",
+            action="processes.list",
             confidence=1.0,
             parameters={},
-            original_text="busca documentos",
+            original_text="listá procesos",
         ),
     )
 
     router = MagicMock()
 
     invocation = MagicMock()
-    invocation.capability = "documents"
-    invocation.operation = "find_relevant"
+    invocation.capability = "processes"
+    invocation.operation = "list"
     invocation.parameters = {}
 
     cognitive_result = MagicMock()
     cognitive_summary = {
-        "operation": "documents.find_relevant",
-        "document_count": 2,
-        "query_count": 2,
+        "operation": "processes.list",
+        "result_count": 2,
         "has_results": True,
         "status": "found",
-        "result_count": 2,
     }
 
     router.available_operations.return_value = ()
@@ -64,7 +62,7 @@ async def test_engine_passes_cognitive_capability_summary_to_decision():
         return_value=decision,
     )
 
-    await engine.execute("busca documentos")
+    await engine.execute("listá procesos")
 
     decision_context = (
         engine.decision_engine.decide.call_args.kwargs["context"]

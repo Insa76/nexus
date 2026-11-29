@@ -12,7 +12,8 @@ def test_router_exposes_and_invokes_task_operations() -> None:
     router = CognitiveCapabilityRouter(task_access=access)
 
     assert {item.action for item in router.available_operations()} == {
-        "tasks.create", "tasks.find_relevant", "tasks.get", "tasks.list"
+        "tasks.create", "tasks.find_relevant", "tasks.get", "tasks.list",
+        "tasks.update", "tasks.transition",
     }
     context = AssistantContext(organization=organization)
     invocation = router.select(action="tasks.find_relevant")
