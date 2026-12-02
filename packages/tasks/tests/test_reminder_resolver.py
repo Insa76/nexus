@@ -215,3 +215,19 @@ def test_invalid_active_project_fails_closed_for_project_reminders(
 
     assert reminder_ids(resolved) == {user_level.id}
     assert project_reminder.id not in reminder_ids(resolved)
+
+
+def test_local_relevant_returns_only_unscoped_reminders(
+    reminder_store: ReminderStore,
+) -> None:
+    local = add_reminder(reminder_store, message="Recordatorio local")
+    scoped = add_reminder(
+        reminder_store,
+        message="Recordatorio de otro usuario",
+        user_id="otro-usuario",
+    )
+
+    resolved = ReminderResolver(reminder_store).local_relevant()
+
+    assert reminder_ids(resolved) == {local.id}
+    assert scoped.id not in reminder_ids(resolved)

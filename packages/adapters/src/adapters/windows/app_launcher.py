@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 import os
@@ -36,6 +37,13 @@ class WindowsAppLauncher:
 
         "paint": "mspaint",
         "mspaint": "mspaint",
+
+        # File Explorer
+        "explorer": "explorer",
+        "explorer.exe": "explorer",
+        "explorador": "explorer",
+        "explorador de archivos": "explorer",
+        "explorador de windows": "explorer",
     }
 
     _PROCESS_NAMES = {
@@ -85,6 +93,23 @@ class WindowsAppLauncher:
             "mspaint.exe",
             "mspaint",
         },
+
+        # File Explorer
+        "explorer": {
+            "explorer.exe",
+        },
+        "explorer.exe": {
+            "explorer.exe",
+        },
+        "explorador": {
+            "explorer.exe",
+        },
+        "explorador de archivos": {
+            "explorer.exe",
+        },
+        "explorador de windows": {
+            "explorer.exe",
+        },
     }
 
     _STARTUP_TIMEOUT = 5.0
@@ -125,8 +150,6 @@ class WindowsAppLauncher:
             return True
         except OSError:
             return False
-
-
 
     def _wait_until_available(self, application: str) -> bool:
         target_names = self._PROCESS_NAMES.get(application)

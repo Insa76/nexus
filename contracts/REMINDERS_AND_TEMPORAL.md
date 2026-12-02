@@ -47,12 +47,14 @@ A diferencia de TaskStore, ProcessStore y RuleStore, el código exportado muestr
 
 ## 4. Resolución contextual
 
-`ReminderResolver` incluye un reminder si coincide con:
-- el usuario del contexto, o
-- la organización del contexto, o
-- un proyecto presente en el conjunto de proyectos del contexto.
+`ReminderResolver` aplica `project_ids_for_context(context)`:
+- si el reminder tiene `project_id`, solo es visible dentro del proyecto activo;
+- si no tiene proyecto, puede coincidir con el usuario o la organización activos;
+- un proyecto ajeno no hereda visibilidad por compartir usuario u organización.
 
-No se observa en este resolver el mismo tratamiento explícito de proyecto activo de `project_ids_for_context`; por lo tanto, no debe documentarse como si ya aplicara esa función.
+`local_relevant()` es una consulta separada para los reminders sin `user_id`, `organization_id` ni `project_id` de la instalación local. No cambia el contrato contextual de `resolve()`.
+
+La API REST combina los reminders contextuales visibles con los reminders locales sin ámbito. `GET /api/reminders` devuelve `items`, `reminders` (compatibilidad), `count` y `total`. La creación asocia el reminder al contexto activo y la cancelación verifica visibilidad antes de modificar el Scheduler o el store.
 
 ## 5. Conversión temporal
 
@@ -106,6 +108,7 @@ No se observa en este resolver el mismo tratamiento explícito de proyecto activ
 
 - El código exportado demuestra recordatorios de una sola ejecución, no recurrencia.
 - `Task.due_at` y `Reminder` son modelos separados; el código mostrado no establece que crear una tarea con vencimiento cree automáticamente un reminder.
+- La consola Assistant Layer expone listado, creación y cancelación de reminders pendientes.
 - `ReminderTriggerHandler` construye el resultado de disparo; la persistencia corresponde a `ReminderScheduler`.
 - El scheduler temporal en memoria y la persistencia SQLite son responsabilidades distintas; `reconcile` reconstruye las ejecuciones pendientes al reiniciar cuando se invoca.
 - No se afirma que todo reminder se reconcilie automáticamente al arranque: eso depende de la llamada de integración en el lifecycle de Bootstrap.

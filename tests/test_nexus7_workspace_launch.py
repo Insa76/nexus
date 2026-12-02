@@ -90,8 +90,9 @@ def test_portable_rebuild_requests_graceful_shutdown_before_force_kill():
     source = (ROOT / "electron/build-portable.ps1").read_text(encoding="utf-8")
     graceful = source.index("& taskkill.exe /PID $process.ProcessId /T 2>$null")
     force = source.index("& taskkill.exe /PID $process.ProcessId /T /F 2>$null")
-    deletion = source.index("Remove-Item $distRoot -Recurse -Force")
-    assert graceful < force < deletion
+    replacement = source.index("Move-Item $distRoot $previousRoot")
+    assert graceful < force < replacement
+    assert source.index("Move-Item $stagingRoot $distRoot") > replacement
     assert "AddSeconds(12)" in source
     assert "No se eliminarán archivos en uso" in source
 
@@ -113,8 +114,10 @@ def test_persistent_runtime_databases_keep_the_existing_user_nexus_directory():
 
 def test_portable_rebuild_never_deletes_or_replaces_user_persistent_data():
     source = (ROOT / "electron/build-portable.ps1").read_text(encoding="utf-8")
-    assert '$distRoot = Join-Path $rootDir "dist\\NEXUS-Portable"' in source
-    assert 'Remove-Item $distRoot -Recurse -Force' in source
+    assert '$distRoot = Join-Path $distParent "NEXUS-Portable"' in source
+    assert "Move-Item $distRoot $previousRoot" in source
+    assert "Move-Item $stagingRoot $distRoot" in source
+    assert 'Remove-Item $distRoot -Recurse -Force' not in source
     assert 'Remove-Item (Join-Path $env:USERPROFILE ".nexus")' not in source
     assert 'Remove-Item "$env:USERPROFILE\\.nexus"' not in source
 
@@ -206,7 +209,77 @@ def test_portable_builder_validates_vite_artifacts_before_removing_previous_dist
     index_check = source.index('$builtIndex = Join-Path $consoleDir "dist\\index.html"')
     assets_check = source.index('$builtAssets = Join-Path $consoleDir "dist\\assets"')
     javascript_check = source.index("$builtJavaScript = @(")
-    deletion = source.index("Remove-Item $distRoot -Recurse -Force")
-    assert index_check < assets_check < javascript_check < deletion
+    staging = source.index("New-Item -ItemType Directory -Path $stagingRoot, $appDir, $runtimeDir, $consoleOut, $uvOut")
+    assert index_check < assets_check < javascript_check < staging
+    assert "Move-Item $stagingRoot $distRoot" in source
+    assert "Move-Item $previousRoot $distRoot" in source
     assert "Se conserva la distribución portable anterior" in source
     assert "El comando uv no apunta a un ejecutable válido" in source
+
+
+def test_portable_includes_the_data_backup_tool_and_portable_wrapper():
+    source = (ROOT / "electron/build-portable.ps1").read_text(encoding="utf-8")
+    wrapper = (ROOT / "electron/NEXUS-DATOS.ps1").read_text(encoding="utf-8")
+    assert 'tools\\nexus_data_manager.py' in source
+    assert 'NEXUS-DATOS.ps1' in source
+    assert 'NEXUS_BUILD_MANIFEST.json' in source
+    assert 'restore-apply' in wrapper
+    assert 'UV_PROJECT_ENVIRONMENT' in wrapper
+
+
+def test_electron_voice_bridge_registers_and_validates_start_stop_ipc():
+    source = (ROOT / "electron/main.js").read_text(encoding="utf-8")
+    preload = (ROOT / "electron/preload.js").read_text(encoding="utf-8")
+    assert 'ipcMain.handle("nexus-assistant:voice-start"' in source
+    assert 'ipcMain.handle("nexus-assistant:voice-stop"' in source
+    assert 'event.sender !== win.webContents' in source
+    assert '"electron", "voice_listener.py"' in source
+    assert '"vosk==0.3.45"' in source
+    assert '"sounddevice==0.5.6"' in source
+    assert '"nexus-assistant:voice-start"' in preload
+    assert '"nexus-assistant:voice-stop"' in preload
+    assert '"nexus-assistant:voice-event"' in preload
+
+
+def test_electron_stops_voice_before_runtime_and_sqlite_shutdown():
+    source = (ROOT / "electron/main.js").read_text(encoding="utf-8")
+    shutdown = source[source.index("async function gracefulQuit()") : source.index("async function terminateChildGracefully")]
+    assert shutdown.index("await stopVoiceProcess()") < shutdown.index("/api/shutdown")
+    assert shutdown.index("await stopVoiceProcess()") < shutdown.index("await stopOwnedProcesses()")
+
+
+def test_electron_portable_smoke_mode_starts_and_stops_its_owned_runtime():
+    source = (ROOT / "electron/main.js").read_text(encoding="utf-8")
+    assert 'process.argv.includes("--smoke-test")' in source
+    assert "runtimeStartedByThisInstance" in source
+    smoke_start = source.index("if (SMOKE_TEST_MODE) {")
+    smoke_end = source.index("\n      createWindow();", smoke_start)
+    smoke = source[smoke_start:smoke_end]
+    assert "/api/shutdown" in smoke
+    assert "await stopOwnedProcesses()" in smoke
+    assert "assistantMounted" in smoke
+    assert "voiceBridge" in smoke
+    assert "waitForWindowLoad" in smoke
+    assert "app.exit(0)" in smoke
+
+
+def test_ollama_closure_check_exercises_intent_and_conversation_providers():
+    source = (ROOT / "tools/nexus_ollama_check.py").read_text(encoding="utf-8")
+    assert "OllamaIntentProvider" in source
+    assert "ConversationProvider" in source
+    assert '/api/tags' in source
+    assert '"Abrí Spotify"' in source
+    assert "conversation_provider.respond" in source
+
+
+def test_final_r2_validator_covers_backup_ollama_voice_and_portable_smoke():
+    source = (ROOT / "tools/VALIDAR_CIERRE_V1_R2.ps1").read_text(encoding="utf-8")
+    assert "nexus_data_manager.py backup --json" in source
+    assert "verification.databases -ne 5" in source
+    assert "pytest -q --ignore=backups --ignore=dist --ignore=build" in source
+    assert "nexus_ollama_check.py" in source
+    assert "nexus_voice_check.py" in source
+    assert "build-portable.ps1" in source
+    assert '"--smoke-test"' in source
+    assert "NEXUS_BUILD_MANIFEST.json" in source
+    assert "8765 abierto" in source

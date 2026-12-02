@@ -41,7 +41,7 @@ from tasks.capability import TaskCapability
 from tasks.cognitive import TaskCognitiveAccess
 from tasks.models import Task, TaskStatus
 from tasks.lifecycle import can_transition
-from processes.models import ProcessStatus
+from processes.models import Process, ProcessStatus
 from rules.models import RuleStatus
 from documents.file_writer import WrittenFile
 
@@ -1267,6 +1267,96 @@ class Engine:
                 ),
             },
         )
+
+        # Las consultas processes.list ya fueron resueltas por la capability
+        # cognitiva. El resultado es de solo lectura y debe cerrar aquí el ciclo,
+        # sin intentar resolver processes.list como una Action del Runtime.
+        if (
+            cognitive_capability is not None
+            and cognitive_capability.capability == "processes"
+            and cognitive_capability.operation == "list"
+        ):
+            if not isinstance(cognitive_capability_result, tuple):
+                raise TypeError(
+                    "processes.list must return a tuple of context-visible processes"
+                )
+
+            processes = cognitive_capability_result
+            process_items = []
+            for process in processes:
+                if not isinstance(process, Process):
+                    raise TypeError(
+                        "processes.list must return only Process instances"
+                    )
+                status = getattr(process.status, "value", process.status)
+                process_items.append(
+                    {
+                        "id": process.id,
+                        "name": process.name,
+                        "description": process.description,
+                        "status": status,
+                    }
+                )
+
+            count = len(process_items)
+            result = ExecutionResult(
+                success=True,
+                message=(
+                    f"Consulta de procesos completada. Se encontraron {count} "
+                    f"proceso(s) visible(s) en el contexto activo."
+                ),
+                output={
+                    "operation": "processes.list",
+                    "status": "found" if count else "empty",
+                    "processes": process_items,
+                    "total": count,
+                },
+                metadata={
+                    "action": intent.action,
+                    "original_text": text,
+                    "read_only": True,
+                    "context_scope": "active",
+                    "cognitive_summary": cognitive_capability_summary,
+                    "decision": {
+                        "decision_id": decision.decision_id,
+                        "selected_action": decision.selected_action,
+                        "confidence": decision.confidence,
+                        "reason": decision.reason,
+                        "requires_execution": decision.requires_execution,
+                    },
+                },
+            )
+
+            response_text = self._response_formatter.format(result)
+            result.message = response_text
+            result.metadata = {
+                **result.metadata,
+                "response": response_text,
+                "timings": {
+                    **timings,
+                    "total": time.perf_counter() - total_started_at,
+                },
+            }
+
+            self._memory.add(
+                "execution_result",
+                {
+                    "success": result.success,
+                    "message": result.message,
+                    "output": result.output,
+                    "metadata": result.metadata,
+                },
+            )
+            self._presence_events.emit_state(
+                "completed",
+                message="Consulta cognitiva de Processes completada.",
+                data={
+                    "action": intent.action,
+                    "result_count": count,
+                    "read_only": True,
+                },
+            )
+            return result
 
         #
         # ---------------------------------------------------------

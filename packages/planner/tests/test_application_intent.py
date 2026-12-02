@@ -11,6 +11,11 @@ from planner.intent_recognizer import IntentRecognizer
         ("ejecutá calc", "calc"),
         ("iniciá paint", "paint"),
         ("abrime spotify", "spotify"),
+        ("abrí explorer", "explorer"),
+        ("abrí explorer.exe", "explorer"),
+        ("abrí el explorador", "explorer"),
+        ("abrí el explorador de archivos", "explorer"),
+        ("abrí el explorador de windows", "explorer"),
     ],
 )
 def test_known_applications_are_not_misclassified_as_desktop_files(

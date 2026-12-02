@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from bootstrap.bootstrap import build_assistant_runtime
-from tasks import Reminder, ReminderStatus, Task, TaskStatus
+from tasks import Reminder, ReminderResolver, ReminderStatus, Task, TaskStatus
 from processes.models import Process, ProcessStatus
 from rules.models import Rule, RuleStatus
 from documents.models import Document
@@ -56,7 +56,12 @@ from nexus_http_security import (
 
 HOST = "127.0.0.1"
 PORT = 8765
-RUNTIME_BUILD_ID = "nexus6-v1-20261113-secure-r3"
+RUNTIME_BUILD_ID = "nexus6-v1-20261201-updater-isolation-r1"
+RUNTIME_FEATURES = (
+    "assistant_context_onboarding",
+    "contextual_resource_creation",
+    "reminder_scope_api",
+)
 API_TOKEN = os.environ.get("NEXUS_API_TOKEN", "").strip()
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -788,15 +793,32 @@ class NexusHandler(BaseHTTPRequestHandler):
         # -----------------------------------------------------
 
         if urlsplit(self.path).path == "/api/reminders":
-            reminders = assistant_services.reminder_store.list()
-
-            self._send_json({
-                "success": True,
-                "reminders": [
+            with engine_lock:
+                store = assistant_services.reminder_store
+                context = getattr(engine, "assistant_context", None)
+                resolver = ReminderResolver(store)
+                visible = resolver.resolve(context) if context is not None else []
+                visible_ids = {item.id for item in visible}
+                # The desktop installation is a local single-user profile.
+                # Preserve legacy unscoped reminders while applying context
+                # isolation to user-, organization- and project-bound items.
+                visible_ids.update(item.id for item in resolver.local_relevant())
+                reminders = [
+                    item for item in store.list()
+                    if item.id in visible_ids
+                ]
+                serialized = [
                     self._reminder_to_dict(reminder)
                     for reminder in reminders
-                ],
-            })
+                ]
+                response = {
+                    "success": True,
+                    "items": serialized,
+                    "reminders": serialized,
+                    "count": len(serialized),
+                    "total": store.count(),
+                }
+            self._send_json(response)
             return
 
         # -----------------------------------------------------
@@ -853,6 +875,7 @@ class NexusHandler(BaseHTTPRequestHandler):
                 {
                     "status": "online",
                     "runtime_build": RUNTIME_BUILD_ID,
+                    "runtime_features": list(RUNTIME_FEATURES),
                     "runtime_root": str(BASE_DIR),
                     "memory": engine.memory.count(),
                 }
@@ -1165,6 +1188,55 @@ class NexusHandler(BaseHTTPRequestHandler):
         if path == "/api/context/projects" and not payload.get("organization_id"):
             self._send_json({"success": False, "message": "organization_id es obligatorio para un proyecto."}, status=400)
             return True
+
+        if path in {"/api/tasks", "/api/processes", "/api/rules", "/api/documents"}:
+            context = getattr(engine, "assistant_context", None)
+            context_user = getattr(context, "user", None)
+            context_organization = getattr(context, "organization", None)
+            active_user_id = getattr(context_user, "id", None)
+            active_organization_id = getattr(context_organization, "id", None)
+            context_metadata = getattr(context, "metadata", {}) or {}
+            active_project_id = context_metadata.get("active_project_id")
+            has_active_context = bool(
+                active_user_id or active_organization_id or active_project_id
+            )
+
+            # Processes, Rules and Documents require an explicit operational
+            # context. Tasks retain the documented local-single-user mode.
+            if path != "/api/tasks" and not has_active_context:
+                self._send_json({
+                    "success": False,
+                    "message": "Activá un usuario, organización o proyecto antes de crear este recurso.",
+                }, status=409)
+                return True
+
+            for field, active_value in (
+                ("user_id", active_user_id),
+                ("organization_id", active_organization_id),
+            ):
+                requested_value = payload.get(field)
+                if requested_value is not None and requested_value != active_value:
+                    self._send_json({
+                        "success": False,
+                        "message": "El ámbito indicado no coincide con el contexto activo.",
+                    }, status=404)
+                    return True
+                if active_value is not None:
+                    payload[field] = active_value
+
+            requested_project_id = payload.get("project_id")
+            if requested_project_id is not None:
+                visible_project_ids = (
+                    project_ids_for_context(context)
+                    if context is not None
+                    else frozenset()
+                )
+                if requested_project_id not in visible_project_ids:
+                    self._send_json({"success": False, "message": "El proyecto indicado no pertenece al contexto activo."}, status=404)
+                    return True
+            elif active_project_id is not None:
+                payload["project_id"] = active_project_id
+
         if path in {"/api/tasks", "/api/processes", "/api/rules", "/api/documents"}:
             requested_project_id = payload.get("project_id")
             if requested_project_id is not None:
@@ -1339,6 +1411,7 @@ class NexusHandler(BaseHTTPRequestHandler):
     # REMINDER CREATION
     # =========================================================
 
+    @_engine_locked
     def _handle_reminder_create(self) -> None:
         try:
             content_length = int(
@@ -1417,9 +1490,36 @@ class NexusHandler(BaseHTTPRequestHandler):
             }, status=400)
             return
 
+        context = getattr(engine, "assistant_context", None)
+        active_project_id = (
+            context.metadata.get("active_project_id")
+            if context is not None
+            else None
+        )
+        if (
+            active_project_id is not None
+            and active_project_id not in project_ids_for_context(context)
+        ):
+            self._send_json({
+                "success": False,
+                "message": "El proyecto activo no pertenece al contexto actual.",
+            }, status=409)
+            return
+
         reminder = Reminder.create(
             message=message.strip(),
             trigger_at=trigger_at,
+            user_id=(
+                context.user.id
+                if context is not None and context.user is not None
+                else None
+            ),
+            organization_id=(
+                context.organization.id
+                if context is not None and context.organization is not None
+                else None
+            ),
+            project_id=active_project_id,
         )
 
         store = assistant_services.reminder_store
@@ -1876,6 +1976,18 @@ class NexusHandler(BaseHTTPRequestHandler):
         reminder = store.get(reminder_id)
 
         if reminder is None:
+            self._send_json({
+                "success": False,
+                "message": "Recordatorio no encontrado.",
+            }, status=404)
+            return
+
+        context = getattr(engine, "assistant_context", None)
+        resolver = ReminderResolver(store)
+        visible_reminders = resolver.resolve(context) if context is not None else []
+        visible_ids = {item.id for item in visible_reminders}
+        visible_ids.update(item.id for item in resolver.local_relevant())
+        if reminder_id not in visible_ids:
             self._send_json({
                 "success": False,
                 "message": "Recordatorio no encontrado.",

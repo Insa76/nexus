@@ -156,3 +156,4 @@ La implementación contiene además una segunda restauración de la selección e
 - La selección explícita de una organización distinta del perfil del usuario está admitida para la Console local; no implementa membresía ni autorización organizacional.
 - No habilitar esta política en un despliegue multiusuario/remoto hasta incorporar autorización organizacional comprobable.
 - El estado `ProjectContext.status` es un `str`; el código inspeccionado no define aquí una máquina de estados de proyecto.
+- La Console local ofrece una configuración inicial guiada para crear y activar el primer perfil; no crea usuarios, organizaciones ni proyectos ficticios por defecto.

@@ -27,3 +27,11 @@
 .layer-error { color:#ffc1c1; background:rgba(155,45,45,.15); }
 .layer-notice { color:#b8e6ca; background:rgba(45,125,75,.14); }
 @media (max-width:900px) { .layer-columns { grid-template-columns:1fr; } }
+.layer-onboarding { border-color: rgba(105,197,232,.32); }
+.layer-onboarding form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:end; }
+.layer-onboarding label { display:grid; gap:6px; color:var(--text-secondary,#8d9aaa); font-size:12px; }
+.layer-onboarding input { width:100%; box-sizing:border-box; background:#091521; color:#c8dce9; border:1px solid rgba(145,166,187,.22); border-radius:8px; padding:10px 12px; font:inherit; font-size:13px; }
+.layer-onboarding button { border:1px solid rgba(105,197,232,.35); background:rgba(35,119,157,.18); color:#c9efff; border-radius:8px; padding:10px 13px; cursor:pointer; }
+.layer-onboarding button:disabled { opacity:.55; cursor:wait; }
+@media (max-width:640px) { .layer-onboarding form { grid-template-columns:1fr; } }
+.layer-onboarding-actions { display:flex; flex-wrap:wrap; gap:10px; }

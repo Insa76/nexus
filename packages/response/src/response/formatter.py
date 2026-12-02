@@ -137,6 +137,37 @@ class ResponseFormatter:
                 + "."
             )
 
+        # Listado cognitivo de procesos visibles en el contexto activo.
+        if output.get("operation") == "processes.list":
+            processes = output.get("processes", [])
+            if not processes:
+                return "No hay procesos visibles en el contexto activo."
+
+            details = []
+            for process in processes:
+                if not isinstance(process, dict):
+                    continue
+                name = process.get("name") or "Sin nombre"
+                description = process.get("description")
+                status = process.get("status")
+                detail = name
+                if description:
+                    detail += f" — {description}"
+                if status:
+                    detail += f" (estado: {status})"
+                details.append(detail)
+
+            if not details:
+                return (
+                    f"Encontré {len(processes)} proceso(s) visible(s), "
+                    "pero no tienen datos descriptivos disponibles."
+                )
+
+            return (
+                f"Procesos visibles en el contexto activo ({len(processes)}):\n"
+                + "\n".join(f"- {detail}" for detail in details)
+            )
+
         # Búsqueda cognitiva de reglas y procesos
         operation = output.get("operation")
 

@@ -550,6 +550,14 @@ class IntentRecognizer:
             "calculator", "calculadora", "calc", "calc.exe",
             "paint", "mspaint", "mspaint.exe",
             "chrome", "google chrome", "spotify",
+            "explorer", "explorer.exe", "explorador",
+            "explorador de archivos", "explorador de windows",
+        }
+        application_aliases = {
+            "explorer.exe": "explorer",
+            "explorador": "explorer",
+            "explorador de archivos": "explorer",
+            "explorador de windows": "explorer",
         }
         explicit_open_match = re.match(
             r"^(?:abr[ií]|abrir|abrime|abrirme|ejecut[aá]|ejecutar|"
@@ -564,6 +572,10 @@ class IntentRecognizer:
                 flags=re.IGNORECASE,
             )
             if requested_application in known_applications:
+                requested_application = application_aliases.get(
+                    requested_application,
+                    requested_application,
+                )
                 return Intent(
                     action="system.open_app",
                     original_text=text,

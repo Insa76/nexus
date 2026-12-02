@@ -1,4 +1,4 @@
-﻿import { apiFetch } from "./apiClient";
+import { apiFetch } from "./apiClient";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -100,7 +100,7 @@ export default function Assistant() {
       window.nexusDesktop?.onVoiceEvent((event) => {
         if (event.type === "status") {
           if (event.state === "listening") {
-            setFeedback("NEXUS estÃ¡ escuchando...");
+            setFeedback("NEXUS está escuchando...");
           } else if (event.message) {
             setFeedback(event.message);
           }
@@ -129,11 +129,11 @@ export default function Assistant() {
             });
 
             setFeedback(
-              "TranscripciÃ³n lista. RevisÃ¡ la instrucciÃ³n y enviala."
+              "Transcripción lista. Revisá la instrucción y enviala."
             );
           } else {
             setFeedback(
-              "No se reconociÃ³ ninguna instrucciÃ³n. PodÃ©s volver a intentarlo."
+              "No se reconoció ninguna instrucción. Podés volver a intentarlo."
             );
           }
 
@@ -194,7 +194,7 @@ export default function Assistant() {
 
     if (!desktop) {
       setFeedback(
-        "La entrada de voz local estÃ¡ disponible en la ventana de escritorio de NEXUS."
+        "La entrada de voz local está disponible en la ventana de escritorio de NEXUS."
       );
       return;
     }
@@ -245,7 +245,7 @@ export default function Assistant() {
     }
 
     setFeedback(
-      "Finalizando la captura y preparando la transcripciÃ³n..."
+      "Finalizando la captura y preparando la transcripción..."
     );
 
     try {
@@ -317,7 +317,7 @@ export default function Assistant() {
     setBusy(true);
 
     setFeedback(
-      "NEXUS estÃ¡ procesando la instrucciÃ³n..."
+      "NEXUS está procesando la instrucción..."
     );
 
     try {
@@ -398,7 +398,7 @@ export default function Assistant() {
         setFeedback(payload);
       } else {
         setFeedback(
-          "InstrucciÃ³n enviada. No se recibiÃ³ contenido de respuesta."
+          "Instrucción enviada. No se recibió contenido de respuesta."
         );
       }
 
@@ -407,7 +407,7 @@ export default function Assistant() {
       setFeedback(
         error instanceof Error
           ? error.message
-          : "No se pudo enviar la instrucciÃ³n."
+          : "No se pudo enviar la instrucción."
       );
     } finally {
       setBusy(false);
@@ -449,7 +449,7 @@ export default function Assistant() {
               aria-label="Volver al modo discreto"
               title="Minimizar"
             >
-              âˆ’
+              −
             </button>
           </header>
 
@@ -463,8 +463,8 @@ export default function Assistant() {
               onChange={(event) =>
                 setCommand(event.target.value)
               }
-              placeholder="EscribÃ­ o dictÃ¡ una instrucciÃ³n..."
-              aria-label="InstrucciÃ³n para NEXUS"
+              placeholder="Escribí o dictá una instrucción..."
+              aria-label="Instrucción para NEXUS"
               disabled={busy}
             />
 
@@ -477,10 +477,10 @@ export default function Assistant() {
                 pendingConfirmation !== null ||
                 !command.trim()
               }
-              aria-label="Enviar instrucciÃ³n"
+              aria-label="Enviar instrucción"
               title="Enviar"
             >
-              â†‘
+              ↑
             </button>
           </form>
 
@@ -539,7 +539,7 @@ export default function Assistant() {
               title={
                 voiceActive
                   ? "Detener captura de voz"
-                  : "Dar una instrucciÃ³n hablada"
+                  : "Dar una instrucción hablada"
               }
               aria-label={
                 voiceActive

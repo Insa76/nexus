@@ -29,12 +29,12 @@ async def test_engine_passes_cognitive_capability_summary_to_decision():
     invocation.operation = "list"
     invocation.parameters = {}
 
-    cognitive_result = MagicMock()
+    cognitive_result = ()
     cognitive_summary = {
         "operation": "processes.list",
-        "result_count": 2,
-        "has_results": True,
-        "status": "found",
+        "result_count": 0,
+        "has_results": False,
+        "status": "empty",
     }
 
     router.available_operations.return_value = ()

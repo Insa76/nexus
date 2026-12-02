@@ -181,6 +181,8 @@ El estado se cambia mediante `set_status_for_context`. El código inspeccionado 
 3. Si no coincide usuario, puede ser visible por coincidencia de `organization_id`.
 4. Los registros sin ámbito no aparecen en estos resolvers contextuales; el perfil local de Tasks los recupera mediante `local_relevant`.
 
+En la creación REST desde Assistant Layer, Tasks, Processes, Rules y Documents heredan el usuario, organización y proyecto activos cuando el cliente no envía identificadores. Processes, Rules y Documents requieren contexto activo. Tasks conserva el modo local sin ámbito cuando no existe perfil, de acuerdo con `TaskCognitiveAccess`.
+
 La función `project_ids_for_context` respeta la selección explícita:
 - Si no existe la clave `active_project_id`, conserva compatibilidad y considera todos los proyectos ya presentes en el contexto.
 - Si la clave existe con `None`, no hay proyecto activo.

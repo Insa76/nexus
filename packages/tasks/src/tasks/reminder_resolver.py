@@ -12,6 +12,16 @@ class ReminderResolver:
     def __init__(self, store: ReminderStore) -> None:
         self._store = store
 
+    def local_relevant(self) -> list[Reminder]:
+        """Return unscoped reminders owned by the local desktop profile."""
+        return [
+            reminder
+            for reminder in self._store.list()
+            if reminder.user_id is None
+            and reminder.organization_id is None
+            and reminder.project_id is None
+        ]
+
     def resolve(self, context: AssistantContext) -> list[Reminder]:
         reminders = self._store.list()
 

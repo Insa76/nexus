@@ -27,9 +27,26 @@ const CONSOLE_DIR = IS_PORTABLE
 const UV_EXECUTABLE = IS_PORTABLE
   ? path.join(process.resourcesPath, "uv", "uv.exe")
   : "uv";
+const SMOKE_TEST_MODE = process.argv.includes("--smoke-test");
+
+// El smoke test del actualizador nunca debe tocar el perfil real de Electron.
+const isolatedUserData = process.env.NEXUS_USER_DATA_DIR;
+if (SMOKE_TEST_MODE) {
+  if (!isolatedUserData || !isolatedUserData.trim()) {
+    throw new Error("El smoke test requiere NEXUS_USER_DATA_DIR para aislar la persistencia.");
+  }
+  const isolatedPath = path.resolve(isolatedUserData);
+  fs.mkdirSync(isolatedPath, { recursive: true });
+  app.setPath("userData", isolatedPath);
+  app.setPath("sessionData", path.join(isolatedPath, "session-data"));
+  app.setPath("crashDumps", path.join(isolatedPath, "crash-dumps"));
+  if (path.resolve(app.getPath("userData")).toLowerCase() !== isolatedPath.toLowerCase()) {
+    throw new Error("No se pudo aislar el directorio userData de Electron.");
+  }
+}
 
 const API_URL = "http://127.0.0.1:8765/api/status";
-const RUNTIME_BUILD_ID = "nexus6-v1-20261113-secure-r3";
+const RUNTIME_BUILD_ID = "nexus6-v1-20261201-updater-isolation-r1";
 function loadOrCreateApiToken() {
   const tokenPath = path.join(app.getPath("userData"), "api-token");
   fs.mkdirSync(path.dirname(tokenPath), { recursive: true });
@@ -70,7 +87,12 @@ let quitting = false;
 let startupPromise = null;
 
 let runtimeProcess = null;
+let runtimeStartedByThisInstance = false;
 let consoleProcess = null;
+let voiceProcess = null;
+let voiceStdoutBuffer = "";
+let voiceErrorEmitted = false;
+let voiceStoppedEmitted = false;
 
 const ownedProcesses = new Set();
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -300,6 +322,7 @@ function spawnRuntime() {
   );
 
   runtimeProcess = child;
+  runtimeStartedByThisInstance = true;
   trackProcess(child);
 
   if (child.stdout) {
@@ -321,6 +344,7 @@ function spawnRuntime() {
   child.on("close", (code, signal) => {
     if (runtimeProcess === child) {
       runtimeProcess = null;
+      runtimeStartedByThisInstance = false;
     }
 
     if (!quitting) {
@@ -573,6 +597,8 @@ function createWindow() {
   win.on("closed", () => {
     win = null;
   });
+
+  return win;
 }
 
 function createTray() {
@@ -609,6 +635,152 @@ function createTray() {
   tray.on("double-click", showWindow);
 }
 
+function sendVoiceEvent(payload) {
+  if (!win || win.isDestroyed() || !win.webContents || win.webContents.isDestroyed()) {
+    return;
+  }
+  win.webContents.send("nexus-assistant:voice-event", payload);
+}
+
+function handleVoiceOutput(chunk) {
+  voiceStdoutBuffer += chunk.toString("utf8").replace(/\r/g, "");
+  const lines = voiceStdoutBuffer.split("\n");
+  voiceStdoutBuffer = lines.pop() ?? "";
+
+  for (const line of lines) {
+    const normalized = line.trim();
+    if (!normalized) continue;
+    try {
+      const payload = JSON.parse(normalized);
+      if (!payload || typeof payload !== "object" || typeof payload.type !== "string") {
+        throw new Error("evento de voz sin tipo");
+      }
+      if (!["status", "partial", "final", "error", "stopped"].includes(payload.type)) {
+        throw new Error(`tipo de evento de voz desconocido: ${payload.type}`);
+      }
+      if (payload.type === "error") voiceErrorEmitted = true;
+      if (payload.type === "stopped") voiceStoppedEmitted = true;
+      sendVoiceEvent(payload);
+    } catch (error) {
+      log(`[VOICE OUTPUT] ${normalized} (${error.message})`);
+    }
+  }
+}
+
+async function startVoiceProcess() {
+  if (voiceProcess && isProcessAlive(voiceProcess)) {
+    return { success: true, message: "El reconocimiento de voz ya está iniciado." };
+  }
+
+  const voiceListenerPath = path.join(ROOT_DIR, "electron", "voice_listener.py");
+  if (!fs.existsSync(voiceListenerPath)) {
+    throw new Error(`No se encontró el reconocedor de voz: ${voiceListenerPath}`);
+  }
+
+  voiceStdoutBuffer = "";
+  voiceErrorEmitted = false;
+  voiceStoppedEmitted = false;
+  log("Iniciando reconocimiento de voz local (Vosk)...");
+
+  const child = spawn(
+    UV_EXECUTABLE,
+    [
+      "run",
+      "--locked",
+      "--all-packages",
+      "--no-dev",
+      "--with",
+      "vosk==0.3.45",
+      "--with",
+      "sounddevice==0.5.6",
+      "--project",
+      ROOT_DIR,
+      "python",
+      "-u",
+      voiceListenerPath,
+    ],
+    {
+      cwd: ROOT_DIR,
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+      env: runtimeEnvironment(),
+    }
+  );
+
+  voiceProcess = child;
+  trackProcess(child);
+
+  if (child.stdout) {
+    child.stdout.on("data", handleVoiceOutput);
+  }
+  if (child.stderr) {
+    child.stderr.on("data", (chunk) => logRuntimeOutput("VOICE", chunk));
+  }
+  child.on("error", (error) => {
+    log(`Error iniciando reconocimiento de voz: ${error.message}`);
+    voiceErrorEmitted = true;
+    sendVoiceEvent({ type: "error", message: `No se pudo iniciar el reconocimiento de voz: ${error.message}` });
+    if (voiceProcess === child) voiceProcess = null;
+  });
+  child.on("close", (code, signal) => {
+    const trailing = voiceStdoutBuffer.trim();
+    voiceStdoutBuffer = "";
+    if (trailing) handleVoiceOutput(Buffer.from(`${trailing}\n`, "utf8"));
+    if (voiceProcess === child) voiceProcess = null;
+    if (code !== 0 && !voiceErrorEmitted) {
+      sendVoiceEvent({
+        type: "error",
+        message: `El reconocedor de voz finalizó inesperadamente (código ${code ?? "—"}, señal ${signal ?? "—"}).`,
+      });
+    }
+    if (!voiceStoppedEmitted) {
+      voiceStoppedEmitted = true;
+      sendVoiceEvent({ type: "stopped", message: "Reconocimiento de voz detenido." });
+    }
+    log(`Reconocimiento de voz finalizado (código ${code ?? "—"}, señal ${signal ?? "—"}).`);
+  });
+
+  try {
+    await new Promise((resolve, reject) => {
+      child.once("spawn", resolve);
+      child.once("error", reject);
+    });
+  } catch (error) {
+    if (voiceProcess === child) voiceProcess = null;
+    throw new Error(`No se pudo iniciar el proceso de voz: ${error.message}`);
+  }
+
+  return { success: true, message: "Reconocimiento de voz local iniciado." };
+}
+
+async function stopVoiceProcess() {
+  const child = voiceProcess;
+  if (!child || !isProcessAlive(child)) {
+    voiceProcess = null;
+    return { success: true, message: "El reconocimiento de voz ya estaba detenido." };
+  }
+
+  try {
+    if (child.stdin && child.stdin.writable) {
+      child.stdin.write("STOP\n");
+    }
+  } catch (error) {
+    log(`No se pudo enviar STOP al reconocedor de voz: ${error.message}`);
+  }
+
+  let stopped = await waitForChildClose(child, 15000);
+  if (!stopped && isProcessAlive(child)) {
+    log("El reconocedor de voz no respondió a STOP; se solicita cierre gradual del proceso.");
+    stopped = await terminateChildGracefully(child, 5000);
+  }
+
+  if (voiceProcess === child) voiceProcess = null;
+  if (!stopped && isProcessAlive(child)) {
+    return { success: false, message: "El proceso de reconocimiento de voz no pudo detenerse." };
+  }
+  return { success: true, message: "Reconocimiento de voz detenido." };
+}
+
 function registerIpc() {
   ipcMain.on(
     "nexus-assistant:set-expanded",
@@ -624,6 +796,28 @@ function registerIpc() {
     }
   );
 
+  ipcMain.handle("nexus-assistant:voice-start", async (event) => {
+    if (!win || event.sender !== win.webContents) {
+      return { success: false, message: "Solicitud de voz no autorizada." };
+    }
+    try {
+      return await startVoiceProcess();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!voiceErrorEmitted) {
+        voiceErrorEmitted = true;
+        sendVoiceEvent({ type: "error", message });
+      }
+      return { success: false, message };
+    }
+  });
+
+  ipcMain.handle("nexus-assistant:voice-stop", async (event) => {
+    if (!win || event.sender !== win.webContents) {
+      return { success: false, message: "Solicitud de voz no autorizada." };
+    }
+    return await stopVoiceProcess();
+  });
 }
 
 function waitForChildClose(child, timeoutMs = 12000) {
@@ -643,7 +837,35 @@ function waitForChildClose(child, timeoutMs = 12000) {
   });
 }
 
+function waitForWindowLoad(window, timeoutMs = 30000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error = null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      window.webContents.removeListener("did-finish-load", onFinish);
+      window.webContents.removeListener("did-fail-load", onFail);
+      if (error) reject(error);
+      else resolve(true);
+    };
+    const onFinish = () => finish();
+    const onFail = (_event, code, description, _url, isMainFrame) => {
+      if (!isMainFrame) return;
+      finish(new Error(`La ventana de NEXUS no pudo cargar la interfaz (${code}): ${description}`));
+    };
+    const timer = setTimeout(
+      () => finish(new Error(`Tiempo agotado esperando la interfaz de NEXUS (${timeoutMs} ms).`)),
+      timeoutMs
+    );
+    window.webContents.once("did-finish-load", onFinish);
+    window.webContents.on("did-fail-load", onFail);
+  });
+}
+
 async function gracefulQuit() {
+  await stopVoiceProcess();
+
   // Detener primero Vite; el runtime recibe una solicitud autenticada para
   // recorrer su finally, apagar servicios y cerrar SQLite ordenadamente.
   if (consoleProcess && isProcessAlive(consoleProcess)) {
@@ -730,7 +952,9 @@ async function stopOwnedProcesses() {
 
   ownedProcesses.clear();
   runtimeProcess = null;
+  runtimeStartedByThisInstance = false;
   consoleProcess = null;
+  voiceProcess = null;
 }
 
 async function initialize() {
@@ -745,6 +969,44 @@ async function initialize() {
       await ensureServices();
 
       if (quitting) return;
+
+      if (SMOKE_TEST_MODE) {
+        quitting = true;
+        const smokeWindow = createWindow();
+        await waitForWindowLoad(smokeWindow, 30000);
+        const uiState = await smokeWindow.webContents.executeJavaScript(`(() => ({
+          assistantMounted: Boolean(document.querySelector(".presence")),
+          voiceBridge: Boolean(window.nexusDesktop
+            && typeof window.nexusDesktop.startVoice === "function"
+            && typeof window.nexusDesktop.stopVoice === "function"
+            && typeof window.nexusDesktop.onVoiceEvent === "function")
+        }))()`);
+        if (!uiState?.assistantMounted || !uiState?.voiceBridge) {
+          throw new Error("La interfaz React o el puente seguro de voz no quedó disponible en Electron.");
+        }
+        log("Smoke test: Electron, runtime, React y preload/voice bridge respondieron correctamente.");
+        if (smokeWindow && !smokeWindow.isDestroyed()) smokeWindow.destroy();
+        win = null;
+
+        if (runtimeStartedByThisInstance && runtimeProcess && isProcessAlive(runtimeProcess)) {
+          try {
+            await fetch("http://127.0.0.1:8765/api/shutdown", {
+              method: "POST",
+              headers: { Authorization: `Bearer ${API_TOKEN}` },
+              signal: AbortSignal.timeout(4000),
+            });
+          } catch (error) {
+            log(`Smoke test: no se pudo solicitar el apagado ordenado: ${error.message}`);
+          }
+          const stopped = await waitForChildClose(runtimeProcess, 15000);
+          if (!stopped && isProcessAlive(runtimeProcess)) {
+            await terminateChildGracefully(runtimeProcess, 5000);
+          }
+        }
+        await stopOwnedProcesses();
+        app.exit(0);
+        return;
+      }
 
       createWindow();
       createTray();
@@ -771,7 +1033,25 @@ async function initialize() {
 
       log("NEXUS Desktop está disponible.");
     } catch (error) {
-      log(error.message);
+      log(error.stack || error.message);
+
+      if (SMOKE_TEST_MODE) {
+        if (runtimeStartedByThisInstance && runtimeProcess && isProcessAlive(runtimeProcess)) {
+          try {
+            await fetch("http://127.0.0.1:8765/api/shutdown", {
+              method: "POST",
+              headers: { Authorization: `Bearer ${API_TOKEN}` },
+              signal: AbortSignal.timeout(4000),
+            });
+            await waitForChildClose(runtimeProcess, 12000);
+          } catch (shutdownError) {
+            log(`Smoke test: fallo al limpiar runtime tras error: ${shutdownError.message}`);
+          }
+        }
+        await stopOwnedProcesses();
+        app.exit(1);
+        return;
+      }
 
       const { dialog } = require("electron");
 
