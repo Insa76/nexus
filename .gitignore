@@ -47,3 +47,5 @@ node_modules/
 
 # Modelo binario local
 /backend/yolov8n.pt
+/dist/NEXUS-Portable/NEXUS.exe
+/dist/NEXUS-Portable/
